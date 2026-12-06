@@ -1,8 +1,7 @@
-# WebSocket connection lifecycle (Chapter 3, task 6)
+# WebSocket lifecycle and frame I/O (Chapter 3, tasks 6–7)
 
-`OkHttpTransportManager` implements the connection lifecycle of `TransportManager`.
-It does not yet implement frame I/O, heartbeat, or automatic reconnection. `send`
-returns an explicit `UnsupportedOperationException` failure until the frame-I/O task.
+`OkHttpTransportManager` implements the connection lifecycle and binary frame I/O of
+`TransportManager`. Heartbeat scheduling and automatic reconnection remain separate tasks.
 
 - Register `TransportListener`s before calling `connect`.
 - `connect(config).isSuccess` means the asynchronous handshake was accepted, not that
@@ -23,6 +22,29 @@ returns an explicit `UnsupportedOperationException` failure until the frame-I/O 
 - Callbacks are serialized and reentrant; do not block a callback waiting for another
   thread to call the manager. Listener exceptions cannot prevent resource cleanup.
 - Events from an older connection cannot close or reopen a newer connection.
+
+## Frame I/O and listener dispatch
+
+- `send` requires a completed handshake. Before connect, during the handshake, and
+  after close it returns `IllegalStateException` without transmitting or notifying listeners.
+- Each `ProtocolFrame.toBytes()` is sent as one binary WebSocket message. Success
+  means local queue acceptance, not delivery or acknowledgment. A rejected send or
+  thrown send exception returns failure, releases the connection, and emits a
+  sanitized error followed by disconnect. No retry, frame queue, or scheduler is added.
+- Each binary message must contain exactly one `ProtocolFrame`. Malformed headers,
+  lengths, checksums, and all text messages produce nonterminal `INVALID_FRAME`
+  errors without exposing input contents. A later valid frame can still be received.
+- Open, frame, and nonterminal-error dispatch use a registration-ordered snapshot:
+  duplicates are ignored, removals skip pending callbacks, and newly added listeners
+  start with the next event. Host exceptions are isolated. A reentrant disconnect
+  stops the remaining live-event callbacks; old-attempt messages are ignored.
+- Terminal notifications use the closing attempt's captured listener snapshot, which
+  has already been cleared from the manager. Mutations cannot invalidate iteration.
+  If a terminal callback starts a new attempt, remaining old terminal callbacks are
+  suppressed, even if the new attempt also terminates synchronously. Register listeners
+  again for that new attempt. No old frame/error callback can enter it.
+- An `onConnected` callback may immediately call `send`, including with an injectable
+  factory that reports open synchronously.
 
 Verification uses deterministic injected connections plus local MockWebServer tests;
 it does not require a public backend, credentials, emulator, or Android device.

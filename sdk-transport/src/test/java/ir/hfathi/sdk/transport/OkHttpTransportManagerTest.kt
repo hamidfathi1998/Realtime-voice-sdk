@@ -2,7 +2,6 @@ package ir.hfathi.sdk.transport
 
 import ir.hfathi.sdk.protocol.ErrorCode
 import ir.hfathi.sdk.protocol.ErrorFrame
-import ir.hfathi.sdk.protocol.FrameType
 import ir.hfathi.sdk.protocol.ProtocolFrame
 import okhttp3.Request
 import org.junit.jupiter.api.Test
@@ -21,6 +20,8 @@ class OkHttpTransportManagerTest {
         var closes = 0
         var failure: Exception? = null
         var onClose: () -> Unit = {}
+
+        override fun send(bytes: ByteArray): Boolean = true
 
         override fun close() {
             closes++
@@ -415,14 +416,4 @@ class OkHttpTransportManagerTest {
         assertEquals(listOf("disconnected:Client disconnected"), f.probe.events)
     }
 
-    @Test
-    fun `frame transmission is explicitly unsupported rather than silently succeeding`() {
-        val f = Fixture()
-        val frame = ProtocolFrame(FrameType.HEARTBEAT, 1u, 0L, ByteArray(0))
-        assertIs<UnsupportedOperationException>(f.manager.send(frame).exceptionOrNull())
-        f.manager.connect(config)
-        f.factory.events.single().onOpen()
-        assertIs<UnsupportedOperationException>(f.manager.send(frame).exceptionOrNull())
-        f.manager.disconnect()
-    }
 }

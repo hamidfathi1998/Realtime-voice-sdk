@@ -12,10 +12,13 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -23,11 +26,15 @@ import kotlin.test.assertTrue
 class OkHttpConnectionFactoryTest {
     private class Events : ConnectionEvents {
         var opens = 0
+        val messages = mutableListOf<ByteArray>()
+        var texts = 0
         val closes = mutableListOf<String>()
         val failures = mutableListOf<Pair<Throwable, Int?>>()
         var onFailure: () -> Unit = {}
 
         override fun onOpen() { opens++ }
+        override fun onBinaryMessage(bytes: ByteArray) { messages += bytes }
+        override fun onTextMessage() { texts++ }
         override fun onClosed(reason: String) { closes += reason }
         override fun onFailure(error: Throwable, statusCode: Int?) {
             failures += error to statusCode
@@ -57,6 +64,33 @@ class OkHttpConnectionFactoryTest {
 
         fun response(body: ResponseBody = mockk(relaxed = true)): Response = Response.Builder()
             .request(request).protocol(Protocol.HTTP_1_1).code(401).message("Unauthorized").body(body).build()
+    }
+
+    @Test
+    fun `binary messages are copied and text messages are reported without exposing their content`() {
+        val h = Harness()
+        val connection = h.factory.open(h.config, h.request, h.events)
+        val bytes = byteArrayOf(0, 1, -1)
+        h.callbacks.onMessage(h.socket, bytes.toByteString())
+        h.callbacks.onMessage(h.socket, "sensitive text")
+        assertContentEquals(bytes, h.events.messages.single())
+        assertEquals(1, h.events.texts)
+        connection.close()
+    }
+
+    @Test
+    fun `send delegates exact binary bytes and propagates queue acceptance and failure`() {
+        val h = Harness()
+        val connection = h.factory.open(h.config, h.request, h.events)
+        val bytes = byteArrayOf(0, 1, -1)
+        every { h.socket.send(bytes.toByteString()) } returnsMany listOf(true, false)
+        assertTrue(connection.send(bytes))
+        assertFalse(connection.send(bytes))
+        val failure = IOException("send failed")
+        every { h.socket.send(bytes.toByteString()) } throws failure
+        assertSame(failure, assertFailsWith<IOException> { connection.send(bytes) })
+        verify(exactly = 3) { h.socket.send(bytes.toByteString()) }
+        connection.close()
     }
 
     @Test

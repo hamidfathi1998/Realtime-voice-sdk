@@ -4,11 +4,12 @@ import ir.hfathi.sdk.protocol.ErrorCode
 import ir.hfathi.sdk.protocol.ErrorFrame
 import ir.hfathi.sdk.protocol.ProtocolFrame
 import okhttp3.Request
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Locale
 
 /**
- * Lifecycle-only transport. A successful [connect] accepts an asynchronous handshake;
+ * Binary-frame transport. A successful [connect] accepts an asynchronous handshake;
  * only [TransportListener.onConnected] establishes a connection. Register listeners before connecting.
  *
  * Disconnect cancels the owned socket/client immediately rather than waiting for a close handshake.
@@ -17,8 +18,9 @@ import java.util.Locale
  * Callbacks are serialized and may re-enter this manager; they must not block waiting on another thread.
  * Listener exceptions are isolated. Callbacks from older attempts cannot affect a newer connection.
  *
- * Frame I/O and automatic reconnection are separate tasks, not implemented by this lifecycle patch.
- * [send] explicitly returns an unsupported-operation failure; it never pretends to transmit a frame.
+ * [send] succeeds when OkHttp accepts an encoded frame into its queue, not when the peer receives it.
+ * Malformed binary messages and text messages emit a sanitized, nonterminal INVALID_FRAME error.
+ * Heartbeat scheduling and automatic reconnection are not implemented here.
  */
 class OkHttpTransportManager internal constructor(
     private val connectionFactory: ConnectionFactory
@@ -28,6 +30,7 @@ class OkHttpTransportManager internal constructor(
     private val lock = Any()
     private val listeners = linkedSetOf<TransportListener>()
     private var current: Attempt? = null
+    private var latestAttempt: Attempt? = null
 
     override fun connect(config: WebSocketConfig): Result<Unit> = synchronized(lock) {
         if (current != null) {
@@ -41,10 +44,12 @@ class OkHttpTransportManager internal constructor(
 
         val attempt = Attempt()
         current = attempt
+        latestAttempt = attempt
         try {
             val connection = connectionFactory.open(config, request, attempt)
             if (current === attempt) {
                 attempt.connection = connection
+                if (attempt.openPending) attempt.onOpen()
             } else {
                 // A synchronous callback may have already terminated or replaced this attempt.
                 connection.close()
@@ -76,24 +81,72 @@ class OkHttpTransportManager internal constructor(
         synchronized(lock) { listeners.remove(listener) }
     }
 
-    override fun send(frame: ProtocolFrame): Result<Unit> = Result.failure(
-        UnsupportedOperationException("Frame I/O is not implemented by this lifecycle-only transport")
-    )
+    override fun send(frame: ProtocolFrame): Result<Unit> = synchronized(lock) {
+        val attempt = current ?: return@synchronized Result.failure(
+            IllegalStateException("WebSocket is not connected")
+        )
+        val connection = attempt.connection
+        if (connection == null || !attempt.opened) {
+            return@synchronized Result.failure(IllegalStateException("WebSocket is not connected"))
+        }
+        try {
+            if (!connection.send(frame.toBytes())) throw IOException("WebSocket rejected frame")
+            Result.success(Unit)
+        } catch (error: Exception) {
+            finish(attempt, "Frame transmission failed", connectionError(error, null))
+            Result.failure(error)
+        }
+    }
+
+    private fun dispatch(attempt: Attempt, event: (TransportListener) -> Unit) {
+        for (listener in listeners.toList()) {
+            if (current !== attempt) break
+            if (listener in listeners) notifyListener(listener, event)
+        }
+    }
 
     private inner class Attempt : ConnectionEvents {
         var connection: TransportConnection? = null
         var opened = false
             private set
+        var openPending = false
+            private set
 
         override fun onOpen() {
             synchronized(lock) {
                 if (current !== this || opened) return
+                // An injected factory may open synchronously, before returning its connection.
+                if (connection == null) {
+                    openPending = true
+                    return
+                }
                 opened = true
-                for (listener in listeners.toList()) {
-                    if (current !== this) break
-                    if (listener in listeners) notifyListener(listener) { it.onConnected() }
+                dispatch(this) { it.onConnected() }
+            }
+        }
+
+        override fun onBinaryMessage(bytes: ByteArray) {
+            synchronized(lock) {
+                if (current !== this || !opened) return
+                val frame = ProtocolFrame.fromBytes(bytes).getOrNull()
+                if (frame == null) {
+                    invalidMessage()
+                } else {
+                    dispatch(this) { it.onFrameReceived(frame) }
                 }
             }
+        }
+
+        override fun onTextMessage() {
+            synchronized(lock) {
+                if (current !== this || !opened) return
+                invalidMessage()
+            }
+        }
+
+        private fun invalidMessage() {
+            val error = ErrorFrame(ErrorCode.INVALID_FRAME, "Invalid WebSocket protocol frame")
+            dispatch(this) { it.onError(error) }
         }
 
         override fun onClosed(reason: String) {
@@ -121,9 +174,15 @@ class OkHttpTransportManager internal constructor(
             }
             val failure = error ?: cleanup.exceptionOrNull()?.let { connectionError(it, null) }
             if (failure != null) {
-                targets.forEach { listener -> notifyListener(listener) { it.onError(failure) } }
+                for (listener in targets) {
+                    if (latestAttempt !== attempt) break
+                    notifyListener(listener) { it.onError(failure) }
+                }
             }
-            targets.forEach { listener -> notifyListener(listener) { it.onDisconnected(reason) } }
+            for (listener in targets) {
+                if (latestAttempt !== attempt) break
+                notifyListener(listener) { it.onDisconnected(reason) }
+            }
             cleanup
         }
 
