@@ -41,6 +41,10 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.kotlin.reflect)
+    testRuntimeOnly(libs.junit.platform.launcher)
+
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
 
     implementation(project(":sdk-core"))
 }
