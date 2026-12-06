@@ -1,5 +1,8 @@
 package ir.hfathi.sdk.audio
 
+import android.media.AudioFormat
+import android.media.MediaRecorder
+
 data class RecordingConfig(
     val audioSource: Int = MediaRecorder.AudioSource.MIC,
     val sampleRate: Int = 16000,
