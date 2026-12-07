@@ -3,6 +3,13 @@
 `OkHttpTransportManager` implements the connection lifecycle and binary frame I/O of
 `TransportManager`. Heartbeat scheduling and automatic reconnection remain separate tasks.
 
+Both transport APIs (`ir.hfathi.sdk.transport`) and wire models
+(`ir.hfathi.sdk.protocol`) belong to `:sdk-transport`, not separate artifacts.
+See [ADR 0001](adr/0001-sdk-package-and-module-boundaries.md) for the canonical
+package decision, compatibility limits and module boundaries. These notes describe
+the implementation after prerequisite tasks 6–7, not proof that an exported patch
+has been integrated or released.
+
 - Register `TransportListener`s before calling `connect`.
 - `connect(config).isSuccess` means the asynchronous handshake was accepted, not that
   the server accepted it. Use `onConnected` and `isConnected` for actual connection state.
