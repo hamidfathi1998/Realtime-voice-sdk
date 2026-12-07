@@ -15,36 +15,95 @@ for the compatibility decision and migration limits.
 | [`:sample`](sample/build.gradle.kts) | `ir.hfathi.realtime_voice_sdk` | Android scaffold app depending on all three libraries; its application ID is not an SDK package. |
 
 There is no separate protocol module. Audio and transport are sibling adapters, not
-dependencies of core or of each other. Their project dependencies on core currently
-use `implementation`; core exposes coroutines with `api` because flows are public
-contracts. Consumers using core types should depend on core explicitly.
+dependencies of core or of each other. Both expose their core dependency with `api`
+because their public signatures use the shared PCM model; core similarly exposes
+coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes the exact Chapter 3 task-7 baseline reviewed by ADR 0001. Tasks 6 and
-7 may be delivered as external patches: patch readiness alone does not mean those
-changes have been integrated or released. Apply prerequisite patches before these docs.
+This describes task 9 on top of the task-6 → task-7 → task-8 patch chain. Patch
+readiness alone does not mean changes have been integrated or released. Apply
+prerequisite patches in order before this incremental change.
 
 - **Implemented:** core session state machine and models; `ProtocolFrame` binary
   encoding/strict decoding with CRC32; standalone `SequenceManager` ordering checks;
   and, after tasks 6–7, `OkHttpTransportManager` connection lifecycle, binary frame
   I/O and listener handling. See [transport behavior](docs/transport-lifecycle.md).
   Send success means queue acceptance, not peer delivery. Sequence validation is
-  not automatically invoked by the transport.
+  not automatically invoked by the transport. Task 9 adds one immutable PCM model
+  in core, signed PCM16 conversions and explicit PCM/wire-envelope conversion.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
   `AudioRecorder`, `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer`
   and control-message models. No production session orchestrator, Android capture/
   playback backend, control-payload codec or acknowledgment engine is provided.
-- **Planned:** PCM-model unification, device routing, recording/playback, resampling,
+- **Planned:** device routing, recording/playback, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
-- **Known API inconsistency:** core, audio and protocol each declare a different
-  `AudioFrame`. `AudioFrameListener` uses the core model; there is no automatic
-  conversion between the three. The ADR records their incompatible shapes/units.
+- **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
+  not separate runtime models. Old constructors/properties and JVM classes are not
+  retained; see the shared contract below and ADR 0001's task-9 follow-up.
 - **Sample:** displays scaffold/linkage status, not an end-to-end voice session.
   `AudioModule.isReady` and `TransportModule.isReady` only query the core anchor;
   they do not prove hardware availability, recording, or a connected WebSocket.
+
+## Shared PCM frame
+
+The canonical type is `ir.hfathi.sdk.core.models.AudioFrame`. Audio listeners, client
+events and transport conversions use that same value:
+
+- Signed 16-bit **little-endian** PCM, two bytes per sample. Stereo is interleaved
+  left/right. `toSamples()` / `AudioFrame.fromSamples(...)` are lossless, not codecs,
+  resamplers, channel mixers or platform audio engines.
+- Positive `sampleRate` in samples/second/channel; `channels` is 1 or 2. Core defaults
+  remain **24,000 Hz, mono**. These are representable metadata, not hardware support
+  promises. Recording defaults are still 16,000 Hz: adapters must pass the actual
+  configured capture/playback rate explicitly, not rely on the core default.
+- Nonempty payload, at most **65,536 bytes**, aligned to `2 * channels`. Thus mono
+  has at least two bytes and stereo at least four. The old protocol-only
+  80/160/320/960-sample restriction is removed; this bound is for one PCM value,
+  not a new limit on all `ProtocolFrame` messages. Split larger PCM chunks upstream.
+  `samplesPerChannel` counts complete channel frames, not interleaved samples.
+- `timestampNs` marks the first sample in **monotonic nanoseconds**. The default is
+  `System.nanoTime()`, whose arbitrary origin may be negative. Compare timestamps
+  only in the same clock domain; zero/negative values are not missing-value markers.
+  This is neither wall-clock time nor an automatic milliseconds conversion.
+- Construction, `data`, `toSamples()`, `copy()` and destructuring isolate mutable
+  buffers. Equality/hash include byte contents, timestamp, rate and channels.
+- PCM owns **no sequence number**. The caller supplies a sequence when wrapping an
+  `AUDIO_DATA` envelope, normally from its connection's `SequenceManager`.
+  `toProtocolFrame(sequenceNumber)` preserves timestamp bits as nanoseconds for
+  this PCM mapping, copies PCM and computes CRC32 without changing the 21-byte wire
+  header. `toAudioFrame(sampleRate, channels)` requires explicit out-of-band metadata
+  and validates type, checksum and PCM bounds. It does not validate sequence order.
+  The header does not encode rate/channels; peers must agree on format and timestamp
+  units. Other frame types' timestamp interpretation is unchanged.
+
+```kotlin
+import ir.hfathi.sdk.core.models.AudioFrame
+import ir.hfathi.sdk.protocol.ProtocolFrame
+import ir.hfathi.sdk.protocol.SequenceManager
+import ir.hfathi.sdk.protocol.toAudioFrame
+import ir.hfathi.sdk.protocol.toProtocolFrame
+
+val sequences = SequenceManager() // owned by the connection, not by each PCM chunk
+val pcm = AudioFrame.fromSamples(shortArrayOf(1, -1), timestampNs = 0L,
+    sampleRate = 16_000, channels = 1)
+val wire = pcm.toProtocolFrame(sequences.nextSequenceNumber()).toBytes()
+val received = ProtocolFrame.fromBytes(wire).getOrThrow().toAudioFrame(16_000, 1)
+check(pcm == received)
+```
+
+Migration: prefer the canonical core import. `ir.hfathi.sdk.audio.AudioFrame` and
+`ir.hfathi.sdk.protocol.AudioFrame` are Kotlin type aliases only, **not** old Java/JVM
+binary compatibility classes. Migrate `samples` constructors to `fromSamples`, and
+use `data` / `toSamples()` instead of `samples`. Legacy audio `timestampMs` needs an
+explicit, overflow-checked unit/clock-domain conversion by the caller; legacy
+protocol `timestamp` had no declared unit, so do not assume it was milliseconds.
+Move protocol `sequenceNumber` to the envelope. Empty/odd/partial-channel/oversize
+chunks that were previously accepted by some models now fail validation. The core
+constructor order, `copy` and four destructuring components remain source-compatible
+for valid PCM; array identity/mutation and data-class reflection are not preserved.
 
 ## Verification
 
@@ -67,10 +126,11 @@ Compile instrumentation sources and build the Android artifacts:
 ```
 
 These include the existing [CI](.github/workflows/ci.yml) test/build checks.
-Instrumentation-source compilation is **not** execution on a device. Task 8 changes
-documentation only, so new-code line/branch coverage is **not applicable**; the
-existing core Kover gate remains unchanged. No whole-SDK coverage or device-test
-result is implied.
+Instrumentation-source compilation is **not** execution on a device. The existing
+core Kover gate remains unchanged. Task-9 scoped line/branch measurements cover core
+`AudioFrame` (including its companion) and protocol `PcmFrameConversionsKt`; type
+aliases have no executable model logic. No whole-SDK coverage or device-test result
+is implied. Actual verification results are recorded on the task board.
 
 ## Session State Machine (Chapter 2)
 

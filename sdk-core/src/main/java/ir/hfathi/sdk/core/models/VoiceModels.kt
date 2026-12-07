@@ -38,33 +38,3 @@ sealed class VoiceError(
     class Protocol(message: String, cause: Throwable? = null) : VoiceError(message, cause)
     class Unknown(message: String, cause: Throwable? = null) : VoiceError(message, cause)
 }
-
-/**
- * Raw PCM audio frame with metadata.
- * equals/hashCode are overridden because ByteArray uses reference equality by default.
- */
-data class AudioFrame(
-    val data: ByteArray,
-    val timestampNs: Long = System.nanoTime(),
-    val sampleRate: Int = 24000,
-    val channels: Int = 1
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-        other as AudioFrame
-        if (!data.contentEquals(other.data)) return false
-        if (timestampNs != other.timestampNs) return false
-        if (sampleRate != other.sampleRate) return false
-        if (channels != other.channels) return false
-        return true
-    }
-
-    override fun hashCode(): Int {
-        var result = data.contentHashCode()
-        result = 31 * result + timestampNs.hashCode()
-        result = 31 * result + sampleRate
-        result = 31 * result + channels
-        return result
-    }
-}

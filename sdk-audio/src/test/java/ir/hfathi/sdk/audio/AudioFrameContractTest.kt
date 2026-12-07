@@ -11,27 +11,27 @@ import org.junit.Test
 
 class AudioFrameContractTest {
     @Test
-    fun `audio frame retains samples and default metadata`() {
+    fun `audio namespace aliases the canonical frame and converts signed samples`() {
         val samples = shortArrayOf(Short.MIN_VALUE, 0, Short.MAX_VALUE)
-        val frame = AudioFrame(samples)
+        val frame: CoreAudioFrame = AudioFrame.fromSamples(samples, timestampNs = 0L)
 
-        assertSame(samples, frame.samples)
-        assertEquals(16_000, frame.sampleRate)
-        assertEquals(0L, frame.timestampMs)
+        assertEquals(CoreAudioFrame::class.java, AudioFrame::class.java)
+        assertArrayEquals(samples, frame.toSamples())
+        assertEquals(24_000, frame.sampleRate)
+        assertEquals(0L, frame.timestampNs)
     }
 
     @Test
-    fun `audio frame retains explicit metadata and supports copying`() {
-        val frame = AudioFrame(shortArrayOf(1, -1), 48_000, 123L)
-        val copy = frame.copy(timestampMs = 456L)
-        val (samples, rate, timestamp) = frame
+    fun `audio frame uses nanoseconds explicit capture rate and shared value semantics`() {
+        val frame = AudioFrame.fromSamples(shortArrayOf(1, -1), 123_000_000L, 48_000, 2)
+        val copy = frame.copy(timestampNs = 456_000_000L)
 
-        assertArrayEquals(shortArrayOf(1, -1), samples)
-        assertEquals(48_000, rate)
-        assertEquals(123L, timestamp)
-        assertSame(frame.samples, copy.samples)
+        assertArrayEquals(shortArrayOf(1, -1), frame.toSamples())
+        assertEquals(123_000_000L, frame.timestampNs)
         assertEquals(48_000, copy.sampleRate)
-        assertEquals(456L, copy.timestampMs)
+        assertEquals(2, copy.channels)
+        assertEquals(456_000_000L, copy.timestampNs)
+        assertEquals(frame, CoreAudioFrame(frame.data, frame.timestampNs, 48_000, 2))
     }
 
     @Test

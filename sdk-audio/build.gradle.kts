@@ -40,5 +40,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
-    implementation(project(":sdk-core"))
+    api(project(":sdk-core"))
 }
