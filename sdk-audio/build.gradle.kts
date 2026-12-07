@@ -230,3 +230,36 @@ tasks.register<JacocoCoverageVerification>("playbackConfigCoverage") {
         }
     }
 }
+
+val playerLifecycleClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) { include("ir/hfathi/sdk/audio/AndroidAudioPlayer*.class") }
+val playerLifecycleCoverageReport = tasks.register<JacocoReport>("playerLifecycleCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing player coverage data" }
+        check(playerLifecycleClasses.files.isNotEmpty()) { "Empty player lifecycle scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(playerLifecycleClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/player-lifecycle-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/player-lifecycle-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("playerLifecycleCoverage") {
+    dependsOn(playerLifecycleCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(playerLifecycleClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}

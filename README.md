@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 15 on top of the ordered task-6 through task-14 patch chain. Patch
+This describes task 16 on top of the ordered task-6 through task-15 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -39,11 +39,12 @@ prerequisite patches in order before this incremental change.
   Task 13 adds Android input/output device discovery through an injectable provider.
   Task 14 adds live-stream device preferences, change observation and unplug fallback.
   Task 15 adds validated playback settings and a low-level injectable AudioTrack factory.
+  Task 16 adds a bounded FIFO playback worker and deterministic player lifecycle.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
-  models. No session orchestrator, playback engine,
+  models. No session orchestrator,
   control-payload codec or acknowledgment engine is provided.
-- **Planned:** playback, resampling,
+- **Planned:** playback metrics, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
@@ -233,9 +234,32 @@ propagate to the owner. Writes are explicitly **nonblocking**, with offsets, cou
 and results measured in scalar Short samples, not bytes. Partial/zero writes and
 negative Android codes are preserved. The adapter does not retry, queue, copy queued
 audio, resample, or report playback metrics; a positive write means native acceptance,
-not audible playback. There is no concrete `AudioPlayer` lifecycle/back-pressure engine
-yet (task 16), nor latency/underrun metrics (task 17). JVM fakes and SDK-35 Robolectric
+not audible playback. Latency/underrun metrics remain task 17. JVM fakes and SDK-35 Robolectric
 shadows do not establish real speaker output, device support or focus/routing behavior.
+
+`AndroidAudioPlayer(config, factory, bufferCapacityBytes)` implements `AudioPlayer`.
+The owned PCM16 FIFO defaults to 65,536 bytes, is bounded to at most 1,048,576 bytes,
+and includes an in-flight partially written chunk in its occupancy. `write(frame)`
+accepts a whole immutable frame or fails without accepting it. A full queue applies
+explicit back-pressure: retry later or supply smaller frames; there is no silent
+eviction, unbounded queue, or blocking producer. Format must match configured rate
+and mono/stereo channels. Queue acceptance does not establish native/audible playback.
+
+One worker retries partial/zero nonblocking native writes in order; zero writes wait
+rather than spin. An empty queue parks the worker. Pause preserves queued PCM and
+the native handle; resume continues its exact offset. Writes are rejected before
+start, while paused, during shutdown and after stop. Stop discards queued PCM, then
+stops, flushes and releases the native handle exactly once. Failed writes/transitions
+also clean up, retaining primary/suppressed errors in `lastError`. Restart allocates
+a new handle. Concurrent calls are serialized. The one-second worker join deadline
+does not bound a broken supposedly nonblocking adapter holding the native-call lock;
+timeout/interruption never authorizes unsafe concurrent release/restart. Reentrant
+worker-thread stop avoids self-join. The host still owns focus and routing policy.
+
+`:sdk-audio:playerLifecycleCoverage` requires nonempty 100% line/branch coverage of
+all `AndroidAudioPlayer` executable classes. Reports are under
+`sdk-audio/build/reports/player-lifecycle-coverage/`. Fake-track tests do not establish
+real speaker output or real-time deadlines.
 
 ## Android device discovery
 
@@ -321,7 +345,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
 ./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
   :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
   :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
-  :sdk-audio:playbackConfigCoverage \
+  :sdk-audio:playbackConfigCoverage :sdk-audio:playerLifecycleCoverage \
   :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```
