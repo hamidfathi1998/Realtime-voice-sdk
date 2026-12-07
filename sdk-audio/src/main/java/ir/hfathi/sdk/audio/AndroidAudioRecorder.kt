@@ -10,13 +10,16 @@ import ir.hfathi.sdk.core.models.VoiceError
  * Blocking reads must return promptly when the adapter is stopped/interrupted.
  * A broken adapter cannot be forcibly killed: a bounded shutdown fails rather than
  * releasing a handle still being read or starting a second capture thread.
- * Frame delivery and recording statistics are added separately (task 12).
+ * Frames are delivered synchronously on the capture thread. Listeners must be
+ * short/nonblocking. Stop and listener removal wait for an in-progress callback;
+ * neither allows a new callback after returning. No unbounded dispatch queue.
  */
 class AndroidAudioRecorder internal constructor(
     private val config: RecordingConfig,
     private val factory: AudioRecordFactory,
     private val newThread: (Runnable) -> Thread,
-    private val shutdownTimeoutMs: Long
+    private val shutdownTimeoutMs: Long,
+    private val nanoTime: () -> Long = System::nanoTime
 ) : AudioRecorder, AutoCloseable {
     constructor(
         config: RecordingConfig = RecordingConfig(),
@@ -36,6 +39,9 @@ class AndroidAudioRecorder internal constructor(
         var running = false
         var nextState = State.IDLE
         var failure: Throwable? = null
+        var timestampNs = 0L
+        var channelFrames = 0L
+        var pending = 0
     }
 
     private val lock = Object()
@@ -43,12 +49,14 @@ class AndroidAudioRecorder internal constructor(
     private var capture: Capture? = null
     private var error: Throwable? = null
     private var listener: AudioFrameListener? = null
+    private val statistics = RecordingStatistics(config.sampleRate)
 
     /** Latest allocation/capture/cleanup failure; cleared on the next start/resume. */
     val lastError: Throwable? get() = synchronized(lock) { error }
 
     override fun start(): Result<Unit> = synchronized(lock) {
         if (state != State.IDLE) return invalid("start requires a stopped recorder")
+        statistics.reset()
         begin()
     }
 
@@ -69,6 +77,7 @@ class AndroidAudioRecorder internal constructor(
             run.thread = newThread(Runnable { captureLoop(run) })
             run.running = true // Even a partially failed native start needs cleanup.
             record.startRecording()
+            run.timestampNs = nanoTime()
             capture = run
             state = State.RECORDING
             run.thread.start()
@@ -97,6 +106,7 @@ class AndroidAudioRecorder internal constructor(
             val current = capture
             if (current == null) {
                 state = State.IDLE
+                listener = null
                 return Result.success(Unit)
             }
             cancel(current, State.IDLE)
@@ -108,6 +118,7 @@ class AndroidAudioRecorder internal constructor(
         state = State.STOPPING
         run.nextState = next
         run.cancelled = true
+        if (next == State.IDLE) listener = null
         stopNative(run)
         run.thread.interrupt()
         lock.notifyAll()
@@ -138,12 +149,15 @@ class AndroidAudioRecorder internal constructor(
             // Native buffer capacity and delivery chunk limits are independent.
             val samples = ShortArray(minOf(config.bufferSize, AudioFrame.MAX_PAYLOAD_BYTES) / AudioFrame.BYTES_PER_SAMPLE)
             while (synchronized(lock) { !run.cancelled }) {
-                val count = run.record.read(samples, 0, samples.size)
+                val count = run.record.read(samples, run.pending, samples.size - run.pending)
                 synchronized(lock) {
                     if (!run.cancelled) {
-                        check(count in 0..samples.size) { "AudioRecord read failed or returned an invalid sample count: $count" }
+                        check(count in 0..(samples.size - run.pending)) {
+                            "AudioRecord read failed or returned an invalid sample count: $count"
+                        }
                         // A nonconforming zero-returning adapter must not spin a CPU.
                         if (count == 0) lock.wait(10)
+                        else deliver(run, samples, count)
                     }
                 }
             }
@@ -154,11 +168,39 @@ class AndroidAudioRecorder internal constructor(
             }
         } finally {
             synchronized(lock) {
+                if (run.pending > 0) statistics.drop() // Never combine a partial channel frame across pause/restart.
                 stopNative(run)
                 release(run)
                 error = run.failure
                 state = if (run.failure == null) run.nextState else State.IDLE
+                if (state == State.IDLE) listener = null
                 capture = null
+            }
+        }
+    }
+
+    // Called under lock, so listener replacement/removal and stop form a callback barrier.
+    private fun deliver(run: Capture, samples: ShortArray, count: Int) {
+        statistics.read(samples, run.pending, count)
+        val available = run.pending + count
+        val complete = available - available % config.channelCount
+        run.pending = available - complete
+        if (complete > 0) {
+            val frame = AudioFrame.fromSamples(samples.copyOf(complete),
+                run.timestampNs + run.channelFrames / config.sampleRate * 1_000_000_000L +
+                    run.channelFrames % config.sampleRate * 1_000_000_000L / config.sampleRate,
+                config.sampleRate, config.channelCount)
+            val channelFrames = complete / config.channelCount
+            run.channelFrames += channelFrames
+            statistics.complete(channelFrames)
+            // Save the unpaired stereo sample before invoking a reentrant callback.
+            if (run.pending > 0) samples[0] = samples[complete]
+            val target = listener
+            if (target == null) statistics.drop()
+            else try {
+                target.onAudioFrame(frame)
+            } catch (_: Exception) {
+                statistics.drop() // Consumer failure is not a microphone failure.
             }
         }
     }
@@ -192,12 +234,11 @@ class AndroidAudioRecorder internal constructor(
 
     override fun isRecording(): Boolean = synchronized(lock) { state == State.RECORDING }
 
-    override fun setAudioListener(listener: AudioFrameListener) {
+    override fun setAudioListener(listener: AudioFrameListener?) {
         synchronized(lock) { this.listener = listener }
     }
 
-    // Task 11 owns lifecycle only; no frame/metric engine is claimed here.
-    override fun getMetrics(): RecordingMetrics = RecordingMetrics(0, 0, 0f, 0f, 0)
+    override fun getMetrics(): RecordingMetrics = synchronized(lock) { statistics.snapshot() }
 
     override fun close() = stop().getOrThrow()
 }

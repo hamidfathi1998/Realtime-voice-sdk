@@ -118,10 +118,13 @@ tasks.register<JacocoCoverageVerification>("recordingConfigCoverage") {
     }
 }
 
-// Task-11 executable lifecycle scope, including nested classes and worker lambdas.
+// Task-11/12 executable lifecycle, frame delivery and statistics, including worker lambdas.
 val recorderLifecycleClasses = fileTree(layout.buildDirectory.dir(
     "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
-)) { include("ir/hfathi/sdk/audio/AndroidAudioRecorder*.class") }
+)) {
+    include("ir/hfathi/sdk/audio/AndroidAudioRecorder*.class")
+    include("ir/hfathi/sdk/audio/RecordingStatistics*.class")
+}
 
 val recorderLifecycleCoverageReport = tasks.register<JacocoReport>("recorderLifecycleCoverageReport") {
     dependsOn("testDebugUnitTest")

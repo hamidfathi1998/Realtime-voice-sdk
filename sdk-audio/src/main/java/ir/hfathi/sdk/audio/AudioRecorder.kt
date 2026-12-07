@@ -7,6 +7,7 @@ interface AudioRecorder {
     fun pause(): Result<Unit>
     fun resume(): Result<Unit>
     fun isRecording(): Boolean
-    fun setAudioListener(listener: AudioFrameListener): Unit
+    /** Replace the sole listener, or pass null to remove it. Delivery is synchronous. */
+    fun setAudioListener(listener: AudioFrameListener?): Unit
     fun getMetrics(): RecordingMetrics
 }

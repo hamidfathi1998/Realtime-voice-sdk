@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 11 on top of the task-6 → task-7 → task-8 → task-9 → task-10 patch chain. Patch
+This describes task 12 on top of the task-6 → task-7 → task-8 → task-9 → task-10 → task-11 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -35,11 +35,12 @@ prerequisite patches in order before this incremental change.
   Task 10 adds validated recording settings and an injectable, low-level Android
   `AudioRecord` adapter/factory; it does not add a capture loop or recorder engine.
   Task 11 adds the `AndroidAudioRecorder` lifecycle and bounded capture worker.
+  Task 12 adds canonical PCM-frame delivery, listener removal and recording metrics.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
   `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
-  models. No session orchestrator, captured-frame/metrics engine, playback engine,
+  models. No session orchestrator, playback engine,
   control-payload codec or acknowledgment engine is provided.
-- **Planned:** device routing, captured-frame delivery/metrics, playback, resampling,
+- **Planned:** device routing, playback, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
@@ -162,9 +163,41 @@ capacity is **bytes**. The native buffer cap is separate from `AudioFrame`'s
   callers retain their interrupt flag. Capture-thread reentrant shutdown does not
   self-join; release follows when that callback/read returns.
 
-Task 11 reads and discards PCM: installed listeners receive no frames and metrics
-remain zero until task 12 supplies delivery/statistics. This is not yet a usable
-end-to-end streaming engine. Effect hints do not enable AEC/noise suppression.
+Captured PCM now reaches the sole `AudioFrameListener` synchronously on the capture
+thread, with no dispatch queue. `setAudioListener(null)` removes it; setting another
+replaces it, and assigning the same listener does not register duplicates. Stop/close
+and asynchronous run failure clear it; pause preserves it for resume. Removal/stop
+are callback barriers: an external caller waits for an in-flight callback to finish,
+then no later callback to that listener may begin. Listeners must be short and
+nonblocking; the one-second **worker join** bound cannot bound arbitrary consumer
+code holding the callback lock or an uncooperative native `stop` call. Reentrant
+stop/removal/metric inspection on the capture thread is supported.
+
+Each positive read delivers all available complete mono/stereo channel frames, up
+to 65,536 bytes, as an immutable little-endian PCM16 `AudioFrame`. Partial stereo
+reads retain one sample across reads, including zero reads; a terminal unpaired
+sample is discarded, never paired with a new recording after pause/restart. Stale
+reads returning after cancellation produce neither frames nor statistics. Timestamps
+use a monotonic start/resume anchor plus the chunk's per-channel sample offset;
+they are not hardware timestamps, Unix time, or measured input latency. Sequence
+numbers remain transport/session responsibilities.
+
+`getMetrics()` returns a synchronized immutable snapshot. Every valid `start` attempt
+resets it, `resume` accumulates, and stop/pause/error retain it for inspection:
+
+- `totalSamplesRead`: accepted interleaved Short values, including a terminal partial
+  stereo sample; not bytes or per-channel sample count.
+- `averageAmplitude` / `peakAmplitude`: mean absolute / peak PCM magnitude divided
+  by 32768, in [0,1]; `Short.MIN_VALUE` correctly gives 1. Silence/empty history is 0.
+- `recordingDurationMs`: complete captured channel frames / sample rate, floored to
+  milliseconds; excludes pauses/wall time and includes undelivered complete chunks.
+- `droppedFrames`: one per complete chunk with no listener or whose listener throws
+  an `Exception`, plus one per incomplete tail discarded at release. Consumer
+  exceptions do not kill capture. This does **not** measure native-driver overruns,
+  network loss or exact real-time deadlines. A slow listener applies back-pressure.
+
+This is not yet an end-to-end streaming/session engine. Effect hints do not enable
+AEC/noise suppression.
 JVM fake and Robolectric SDK-35 shadow tests
 exercise the platform boundary without opening a microphone; device tests must be
 run separately for real permissions, formats and hardware behavior.
@@ -201,8 +234,9 @@ classes in its scope. XML/HTML reports are under
 `sdk-audio/build/reports/recording-config-coverage/`. Actual verification results are
 recorded on the task board.
 
-Task 11's `:sdk-audio:recorderLifecycleCoverage` separately requires nonempty 100%
-line/branch coverage of all `AndroidAudioRecorder` executable classes. Reports are
+Tasks 11–12's `:sdk-audio:recorderLifecycleCoverage` separately requires nonempty 100%
+line/branch coverage of all `AndroidAudioRecorder` and `RecordingStatistics`
+executable classes, with no SDK executable exclusions. Reports are
 under `sdk-audio/build/reports/recorder-lifecycle-coverage/`. Thread/latch tests do
 not establish real microphone/permission/device behavior or hardware timing.
 
