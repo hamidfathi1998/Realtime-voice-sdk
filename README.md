@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 9 on top of the task-6 → task-7 → task-8 patch chain. Patch
+This describes task 10 on top of the task-6 → task-7 → task-8 → task-9 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -32,10 +32,12 @@ prerequisite patches in order before this incremental change.
   Send success means queue acceptance, not peer delivery. Sequence validation is
   not automatically invoked by the transport. Task 9 adds one immutable PCM model
   in core, signed PCM16 conversions and explicit PCM/wire-envelope conversion.
+  Task 10 adds validated recording settings and an injectable, low-level Android
+  `AudioRecord` adapter/factory; it does not add a capture loop or recorder engine.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
   `AudioRecorder`, `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer`
   and control-message models. No production session orchestrator, Android capture/
-  playback backend, control-payload codec or acknowledgment engine is provided.
+  playback engine, control-payload codec or acknowledgment engine is provided.
 - **Planned:** device routing, recording/playback, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
@@ -105,6 +107,46 @@ chunks that were previously accepted by some models now fail validation. The cor
 constructor order, `copy` and four destructuring components remain source-compatible
 for valid PCM; array identity/mutation and data-class reflection are not preserved.
 
+## Recording configuration and platform boundary
+
+`RecordingConfig` construction and `copy` throw `IllegalArgumentException` for an
+invalid shape: rate outside **4,000..192,000 Hz**, channels other than explicit
+`CHANNEL_IN_MONO` / `CHANNEL_IN_STEREO`, non-PCM16 encoding, or a nonpositive,
+over-**1,048,576-byte**, or incomplete-channel-frame buffer. `channelCount` is 1 or 2.
+Defaults remain 16,000 Hz mono PCM16, 2,048 bytes. These bounds express this adapter's
+contract, not a promise that a device supports every rate/source.
+
+`AudioRecordFactory` accepts an `AudioRecordPlatform` fake or defaults to the Android
+implementation. `create(config)` checks `AudioRecord.getMinBufferSize` before any
+native allocation. Nonpositive results mean unsupported format; query/allocation
+exceptions become failed `Result`s with `VoiceError.AudioHardware` and original
+causes. A requested buffer below the device minimum fails with
+`IllegalArgumentException`, without rounding or allocation. Source IDs are forwarded
+unchanged; Android may reject an unavailable/privileged source during construction.
+Even a positive minimum is not a guarantee that a microphone can initialize.
+
+The **host app** must declare `android.permission.RECORD_AUDIO` in its manifest,
+obtain runtime consent, and handle revocation. The SDK does not prompt, grant or
+check via an Activity. A constructor `SecurityException` becomes an explicit
+permission-related hardware failure retaining its cause; later adapter exceptions
+propagate to the owner. No permission or real hardware behavior is established by
+the JVM tests.
+
+Creation never starts capture. Success transfers an initialized `AudioRecordAdapter`
+to the caller; failed initialization attempts release once, with any cleanup failure
+suppressed on the reported hardware error. The successful owner must serialize
+calls, handle failures, and stop/release the handle. Its low-level start/blocking
+read/stop/release methods delegate to Android; partial/zero reads and negative error
+codes are preserved. Read offsets/counts are **Short samples**, while config buffer
+capacity is **bytes**. The native buffer cap is separate from `AudioFrame`'s
+65,536-byte per-chunk cap; no frames, timestamps or sequences are produced here.
+
+There is still no concrete `AudioRecorder` lifecycle, bounded capture thread,
+pause/resume, frame dispatch or recording metrics engine (tasks 11–12). Effect hints
+do not enable AEC/noise suppression. JVM fake and Robolectric SDK-35 shadow tests
+exercise the platform boundary without opening a microphone; device tests must be
+run separately for real permissions, formats and hardware behavior.
+
 ## Verification
 
 Run from the repository root using the checked-in Gradle wrapper and the toolchains/
@@ -112,7 +154,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
 
 ```bash
 ./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
-  :sdk-audio:testDebugUnitTest :sdk-transport:testDebugUnitTest \
+  :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```
 
@@ -130,7 +172,11 @@ Instrumentation-source compilation is **not** execution on a device. The existin
 core Kover gate remains unchanged. Task-9 scoped line/branch measurements cover core
 `AudioFrame` (including its companion) and protocol `PcmFrameConversionsKt`; type
 aliases have no executable model logic. No whole-SDK coverage or device-test result
-is implied. Actual verification results are recorded on the task board.
+is implied. Task 10's `recordingConfigCoverage` gate requires nonempty 100% line and
+branch coverage for `RecordingConfig`, `AudioRecordFactory`, and all platform-adapter
+classes in its scope. XML/HTML reports are under
+`sdk-audio/build/reports/recording-config-coverage/`. Actual verification results are
+recorded on the task board.
 
 ## Session State Machine (Chapter 2)
 

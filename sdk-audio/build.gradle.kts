@@ -1,6 +1,13 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 plugins {
     alias(libs.plugins.android.library)
+    jacoco
 }
+
+jacoco { toolVersion = "0.8.13" }
 
 android {
     namespace = "ir.hfathi.sdk.audio"
@@ -18,6 +25,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -37,8 +47,73 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
     api(project(":sdk-core"))
+}
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        // Robolectric loads application bytecode without a code-source location.
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*") // JDK reflection machinery, never SDK production code.
+    }
+}
+
+// Task-10 production scope, including nested/generated classes in the changed sources.
+// No executable adapter/config logic is excluded. Not a whole-SDK coverage claim.
+val recordingCoverageClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/audio/RecordingConfig*.class")
+    include("ir/hfathi/sdk/audio/AudioRecord*.class")
+    include("ir/hfathi/sdk/audio/AndroidAudioRecord*.class")
+}
+val recordingCoverageData = layout.buildDirectory.file(
+    "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
+)
+
+val requireRecordingCoverageInputs = tasks.register("requireRecordingCoverageInputs") {
+    dependsOn("testDebugUnitTest")
+    doLast {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing recording coverage execution data" }
+        check(recordingCoverageClasses.files.isNotEmpty()) { "Empty recording coverage class scope" }
+    }
+}
+
+val recordingConfigCoverageReport = tasks.register<JacocoReport>("recordingConfigCoverageReport") {
+    dependsOn(requireRecordingCoverageInputs)
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(recordingCoverageClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/recording-config-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/recording-config-coverage/html")
+    }
+}
+
+tasks.register<JacocoCoverageVerification>("recordingConfigCoverage") {
+    dependsOn(recordingConfigCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(recordingCoverageClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit {
+                    counter = kind
+                    value = "MISSEDCOUNT"
+                    maximum = "0".toBigDecimal()
+                }
+                limit {
+                    counter = kind
+                    value = "TOTALCOUNT"
+                    minimum = "1".toBigDecimal()
+                }
+            }
+        }
+    }
 }
