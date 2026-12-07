@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 10 on top of the task-6 → task-7 → task-8 → task-9 patch chain. Patch
+This describes task 11 on top of the task-6 → task-7 → task-8 → task-9 → task-10 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -34,11 +34,12 @@ prerequisite patches in order before this incremental change.
   in core, signed PCM16 conversions and explicit PCM/wire-envelope conversion.
   Task 10 adds validated recording settings and an injectable, low-level Android
   `AudioRecord` adapter/factory; it does not add a capture loop or recorder engine.
+  Task 11 adds the `AndroidAudioRecorder` lifecycle and bounded capture worker.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
-  `AudioRecorder`, `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer`
-  and control-message models. No production session orchestrator, Android capture/
-  playback engine, control-payload codec or acknowledgment engine is provided.
-- **Planned:** device routing, recording/playback, resampling,
+  `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
+  models. No session orchestrator, captured-frame/metrics engine, playback engine,
+  control-payload codec or acknowledgment engine is provided.
+- **Planned:** device routing, captured-frame delivery/metrics, playback, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
@@ -141,9 +142,30 @@ codes are preserved. Read offsets/counts are **Short samples**, while config buf
 capacity is **bytes**. The native buffer cap is separate from `AudioFrame`'s
 65,536-byte per-chunk cap; no frames, timestamps or sequences are produced here.
 
-There is still no concrete `AudioRecorder` lifecycle, bounded capture thread,
-pause/resume, frame dispatch or recording metrics engine (tasks 11–12). Effect hints
-do not enable AEC/noise suppression. JVM fake and Robolectric SDK-35 shadow tests
+`AndroidAudioRecorder(config, factory)` now implements the `AudioRecorder` lifecycle:
+
+- `start` requires idle; `pause` requires recording; `resume` requires paused.
+  Repeated/invalid transitions fail with `IllegalStateException`. `stop` is idempotent
+  and resets paused to idle. A successful stop/close is restartable, not a terminal
+  disposal of the recorder object.
+- Exactly one worker/handle exists at a time. Pause stops, joins and releases the
+  current capture; resume allocates a **new** handle/thread. It is not gapless capture.
+  Blocking reads use a reusable array capped at 65,536 PCM bytes, independent of the
+  native ring buffer. Zero reads yield; invalid counts/native errors end the run.
+- Stop cancels before unblocking reads; the worker releases the handle once, including
+  asynchronous read failures. Native start/stop/release failures retain causes and
+  suppressed cleanup errors. `lastError` exposes asynchronous failure and resets on
+  the next start/resume attempt. Host permission revocation is not silently retried.
+- Shutdown waits at most one second. If a broken platform read ignores stop and
+  interruption, shutdown fails and retains the handle until that read exits; no new
+  capture may start meanwhile. It never force-releases an in-use handle. Interrupted
+  callers retain their interrupt flag. Capture-thread reentrant shutdown does not
+  self-join; release follows when that callback/read returns.
+
+Task 11 reads and discards PCM: installed listeners receive no frames and metrics
+remain zero until task 12 supplies delivery/statistics. This is not yet a usable
+end-to-end streaming engine. Effect hints do not enable AEC/noise suppression.
+JVM fake and Robolectric SDK-35 shadow tests
 exercise the platform boundary without opening a microphone; device tests must be
 run separately for real permissions, formats and hardware behavior.
 
@@ -154,7 +176,8 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
 
 ```bash
 ./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
-  :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage :sdk-transport:testDebugUnitTest \
+  :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
+  :sdk-audio:recorderLifecycleCoverage :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```
 
@@ -177,6 +200,11 @@ branch coverage for `RecordingConfig`, `AudioRecordFactory`, and all platform-ad
 classes in its scope. XML/HTML reports are under
 `sdk-audio/build/reports/recording-config-coverage/`. Actual verification results are
 recorded on the task board.
+
+Task 11's `:sdk-audio:recorderLifecycleCoverage` separately requires nonempty 100%
+line/branch coverage of all `AndroidAudioRecorder` executable classes. Reports are
+under `sdk-audio/build/reports/recorder-lifecycle-coverage/`. Thread/latch tests do
+not establish real microphone/permission/device behavior or hardware timing.
 
 ## Session State Machine (Chapter 2)
 

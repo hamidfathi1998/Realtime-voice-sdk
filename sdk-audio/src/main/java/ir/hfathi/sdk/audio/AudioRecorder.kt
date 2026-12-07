@@ -1,5 +1,6 @@
 package ir.hfathi.sdk.audio
 
+/** Implemented by [AndroidAudioRecorder]; permission prompts remain the host's job. */
 interface AudioRecorder {
     fun start(): Result<Unit>
     fun stop(): Result<Unit>

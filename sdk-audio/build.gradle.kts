@@ -117,3 +117,39 @@ tasks.register<JacocoCoverageVerification>("recordingConfigCoverage") {
         }
     }
 }
+
+// Task-11 executable lifecycle scope, including nested classes and worker lambdas.
+val recorderLifecycleClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) { include("ir/hfathi/sdk/audio/AndroidAudioRecorder*.class") }
+
+val recorderLifecycleCoverageReport = tasks.register<JacocoReport>("recorderLifecycleCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing recorder coverage execution data" }
+        check(recorderLifecycleClasses.files.isNotEmpty()) { "Empty recorder lifecycle class scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(recorderLifecycleClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/recorder-lifecycle-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/recorder-lifecycle-coverage/html")
+    }
+}
+
+tasks.register<JacocoCoverageVerification>("recorderLifecycleCoverage") {
+    dependsOn(recorderLifecycleCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(recorderLifecycleClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}
