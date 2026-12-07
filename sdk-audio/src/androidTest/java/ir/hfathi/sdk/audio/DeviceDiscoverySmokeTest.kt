@@ -16,4 +16,15 @@ class DeviceDiscoverySmokeTest {
         assertEquals(inputs.size, inputs.map { it.id }.distinct().size)
         assertEquals(outputs.size, outputs.map { it.id }.distinct().size)
     }
+
+    @Test fun topologyObservationCanBeRegisteredRemovedAndClosedWithoutOpeningAudio() {
+        AndroidAudioDeviceManager(InstrumentationRegistry.getInstrumentation().targetContext).use { manager ->
+            val listener = object : AudioDeviceListener {
+                override fun onInputDeviceChanged(device: AudioDevice.Microphone?) = Unit
+                override fun onOutputDeviceChanged(device: AudioDevice.Speaker?) = Unit
+            }
+            manager.addDeviceListener(listener)
+            manager.removeDeviceListener(listener)
+        }
+    }
 }

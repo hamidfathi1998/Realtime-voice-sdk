@@ -3,7 +3,9 @@ package ir.hfathi.sdk.audio
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
 import android.media.AudioManager
+import android.os.Handler
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +27,7 @@ class AndroidDeviceDiscoveryTest {
         DiscoveryAudioManagerShadow.flags = -1
         DiscoveryAudioManagerShadow.streams.clear()
         DiscoveryAudioManagerShadow.failure = null
+        DiscoveryAudioManagerShadow.resetRouting()
     }
 
     internal fun device(id: Int, name: String, input: Boolean, output: Boolean): AudioDeviceInfo =
@@ -71,15 +74,37 @@ class DiscoveryAudioManagerShadow {
     @Implementation fun getDevices(flags: Int): Array<AudioDeviceInfo> {
         Companion.flags = flags
         failure?.let { throw it }
-        return devices
+        return when (flags) {
+            AudioManager.GET_DEVICES_INPUTS -> devices.filter { it.isSource }.toTypedArray()
+            AudioManager.GET_DEVICES_OUTPUTS -> devices.filter { it.isSink }.toTypedArray()
+            else -> devices
+        }
     }
     @Implementation fun getStreamMaxVolume(stream: Int): Int { streams += stream; return 12 }
     @Implementation fun getStreamVolume(stream: Int): Int { streams += stream; return 4 }
+    @Implementation fun registerAudioDeviceCallback(callback: AudioDeviceCallback, handler: Handler?) {
+        registrations++
+        lastCallback = callback
+        registrationFailure?.let { throw it }
+    }
+    @Implementation fun unregisterAudioDeviceCallback(callback: AudioDeviceCallback) {
+        unregistrations++
+        unregistrationFailure?.let { throw it }
+    }
     companion object {
         var devices = emptyArray<AudioDeviceInfo>()
         var flags = -1
         var failure: Exception? = null
         val streams = mutableListOf<Int>()
+        var registrations = 0
+        var unregistrations = 0
+        var lastCallback: AudioDeviceCallback? = null
+        var registrationFailure: Exception? = null
+        var unregistrationFailure: Exception? = null
+        fun resetRouting() {
+            registrations = 0; unregistrations = 0; lastCallback = null
+            registrationFailure = null; unregistrationFailure = null
+        }
     }
 }
 

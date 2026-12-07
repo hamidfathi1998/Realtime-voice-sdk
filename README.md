@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 13 on top of the ordered task-6 through task-12 patch chain. Patch
+This describes task 14 on top of the ordered task-6 through task-13 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -37,12 +37,12 @@ prerequisite patches in order before this incremental change.
   Task 11 adds the `AndroidAudioRecorder` lifecycle and bounded capture worker.
   Task 12 adds canonical PCM-frame delivery, listener removal and recording metrics.
   Task 13 adds Android input/output device discovery through an injectable provider.
+  Task 14 adds live-stream device preferences, change observation and unplug fallback.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
-  `AudioDeviceManager` routing/change observation, `AcknowledgmentTracker`,
-  `LatencyOptimizer` and control-message
+  `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
   models. No session orchestrator, playback engine,
   control-payload codec or acknowledgment engine is provided.
-- **Planned:** device routing, playback, resampling,
+- **Planned:** playback, resampling,
   session composition, token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
@@ -229,11 +229,55 @@ factory for the desired format. Speaker `streamType`, `maxVolume` and `currentVo
 describe the shared `STREAM_MUSIC` policy/settings, **not independent per-device gain**.
 These facts are not overwritten with guessed 16-kHz/2048-byte defaults.
 
-Task 13 intentionally implements discovery only. Selection returns an unsupported
-failure, selected-route getters return null, and registering change observers throws
-`UnsupportedOperationException` until task 14. No route is silently changed or claimed.
 The device discovery instrumentation smoke test is compiled; execution still requires
 a device/emulator and is reported separately on the board.
+
+## Device preferences and topology changes
+
+`AndroidAudioDeviceManager(context, input, output)` accepts optional caller-owned
+`AudioRouting` streams (for example, an initialized native `AudioRecord` and
+`AudioTrack`). It does **not** create, start, stop or release those streams, nor does
+it change global speakerphone/Bluetooth policy. The caller must serialize external
+stream lifecycle/replacement against routing. The no-stream context constructor
+still discovers/observes devices, but selection fails rather than pretending to
+route future recordings. Injectable `AudioRouteProvider` supplies the equivalent
+preference/observation seam; a discovery-only provider cannot select or observe.
+
+Selection validates the current ID/direction, delegates to the matching live
+stream's `setPreferredDevice`, and changes the selected preference only if Android
+accepts it. Unknown IDs, absent streams, rejected preferences, API and observer
+registration exceptions return a failed `Result` without replacing the last accepted
+preference. `lastRouteError` exposes native selection/fallback/cleanup failures.
+Identical repeated selection emits no duplicate change. Getters describe an accepted
+**preference, not a confirmed actual hardware route**: Android can choose a different
+route. These APIs do not measure or monitor actual per-stream routed-device changes.
+
+One `AudioDeviceCallback` observes topology after the first selection or listener
+registration. A refreshed snapshot updates selected metadata; when an explicitly
+selected endpoint disappears, its preference is cleared with `setPreferredDevice(null)`
+so Android can choose a safe system default, and the selected getter/event becomes
+null. No guessed first device is selected. Fallback failure is reported; the actual
+route is then unknown, not claimed successful. Failed discovery snapshots do not
+falsely establish unplug or clear a still-valid preference. Unrelated hot-plug events
+and unchanged snapshots emit no duplicate selected-preference events.
+
+Listeners are a deduplicated ordered set, not replayed on registration. Callbacks
+describe selected-preference changes (explicit selection, metadata refresh or unplug),
+not every enumerated device or confirmed hardware routing. Dispatch is synchronous
+on the initiating caller / Android topology callback thread, under the manager lock.
+Keep callbacks short/nonblocking. `removeDeviceListener` is a callback barrier,
+supports reentrant removal and repeated removal, and suppresses the removed listener
+even later in the current dispatch. Consumer `Exception`s do not block other listeners.
+This adds a method to `AudioDeviceManager`; external implementations must implement it.
+
+The manager owns its observation until `close`, even after the last listener is removed,
+to preserve unplug safety for selected preferences. Close clears listeners/preferences,
+requests system-default fallback, unregisters observation, and suppresses late callbacks.
+Cleanup failures retain primary/suppressed causes; a failed unregister can be retried
+by calling close again. Routing/registration after close fails; stateless discovery
+queries remain available. The underlying caller-owned audio streams are never released.
+All APIs used are available at minSdk 26; no API-31-only communication-device routing
+is silently emulated. Device IDs remain transient as described above.
 
 ## Verification
 
@@ -275,8 +319,9 @@ under `sdk-audio/build/reports/recorder-lifecycle-coverage/`. Thread/latch tests
 not establish real microphone/permission/device behavior or hardware timing.
 
 `:sdk-audio:deviceDiscoveryCoverage` requires nonempty 100% line/branch coverage of
-all new device discovery manager/provider/descriptor executable classes, including
-the Android boundary. Reports: `sdk-audio/build/reports/device-discovery-coverage/`.
+all device discovery/routing manager, provider, observation and descriptor executable
+classes, including the Android boundary. Reports:
+`sdk-audio/build/reports/device-discovery-coverage/`.
 
 ## Session State Machine (Chapter 2)
 

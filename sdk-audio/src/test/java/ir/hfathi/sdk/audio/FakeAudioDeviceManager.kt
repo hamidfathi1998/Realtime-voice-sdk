@@ -43,6 +43,10 @@ class FakeAudioDeviceManager(
         listeners += listener
     }
 
+    override fun removeDeviceListener(listener: AudioDeviceListener) {
+        listeners -= listener
+    }
+
     companion object {
         private val defaultInputs = listOf(
             AudioDevice.Microphone(
