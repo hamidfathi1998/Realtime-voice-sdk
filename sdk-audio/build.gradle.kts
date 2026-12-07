@@ -156,3 +156,40 @@ tasks.register<JacocoCoverageVerification>("recorderLifecycleCoverage") {
         }
     }
 }
+
+val deviceDiscoveryClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/audio/AndroidAudioDevice*.class")
+    include("ir/hfathi/sdk/audio/PlatformAudioDevice*.class")
+    include("ir/hfathi/sdk/audio/MusicStreamVolume*.class")
+}
+val deviceDiscoveryCoverageReport = tasks.register<JacocoReport>("deviceDiscoveryCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing device discovery coverage data" }
+        check(deviceDiscoveryClasses.files.isNotEmpty()) { "Empty device discovery scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(deviceDiscoveryClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/device-discovery-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/device-discovery-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("deviceDiscoveryCoverage") {
+    dependsOn(deviceDiscoveryCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(deviceDiscoveryClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}

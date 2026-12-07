@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 12 on top of the task-6 → task-7 → task-8 → task-9 → task-10 → task-11 patch chain. Patch
+This describes task 13 on top of the ordered task-6 through task-12 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -36,8 +36,10 @@ prerequisite patches in order before this incremental change.
   `AudioRecord` adapter/factory; it does not add a capture loop or recorder engine.
   Task 11 adds the `AndroidAudioRecorder` lifecycle and bounded capture worker.
   Task 12 adds canonical PCM-frame delivery, listener removal and recording metrics.
+  Task 13 adds Android input/output device discovery through an injectable provider.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
-  `AudioDeviceManager`, `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
+  `AudioDeviceManager` routing/change observation, `AcknowledgmentTracker`,
+  `LatencyOptimizer` and control-message
   models. No session orchestrator, playback engine,
   control-payload codec or acknowledgment engine is provided.
 - **Planned:** device routing, playback, resampling,
@@ -202,6 +204,37 @@ JVM fake and Robolectric SDK-35 shadow tests
 exercise the platform boundary without opening a microphone; device tests must be
 run separately for real permissions, formats and hardware behavior.
 
+## Android device discovery
+
+`AndroidAudioDeviceManager(context)` queries `AudioManager.getDevices(GET_DEVICES_ALL)`
+on every discovery call; `AndroidAudioDeviceManager(provider)` accepts a deterministic
+fake. Real `isSource`/`isSink` flags separate inputs/outputs; a duplex endpoint may
+appear in both. Duplicate IDs are collapsed per direction (first occurrence wins).
+Order follows the platform snapshot. No default microphone/speaker is manufactured
+when a snapshot is empty or APIs are unavailable. Errors return an empty list and
+retain their cause in `lastDiscoveryError`, cleared by the next successful query.
+Output volume-query failure also fails that output query, rather than inventing gain.
+
+IDs last only for the current connection/process environment and can disappear or be
+reused after reconnect. Never persist them as stable physical-device identifiers.
+Enumeration is advisory, not a permission grant, selected route, format support test,
+or promise that an `AudioRecord`/`AudioTrack` can initialize. Discovery uses APIs
+available at minSdk 26; microphone opening still requires host permission consent.
+
+Legacy model fields need care: microphone `source` is the Android `DEFAULT` capture
+preset, **not device type**; `sampleRate` is the first positive advertised capability,
+or 0 for unknown/dynamic rates, **not an active stream setting**. `bufferSize` is 0
+because no per-device minimum/allocation is reported by enumeration; use the recording
+factory for the desired format. Speaker `streamType`, `maxVolume` and `currentVolume`
+describe the shared `STREAM_MUSIC` policy/settings, **not independent per-device gain**.
+These facts are not overwritten with guessed 16-kHz/2048-byte defaults.
+
+Task 13 intentionally implements discovery only. Selection returns an unsupported
+failure, selected-route getters return null, and registering change observers throws
+`UnsupportedOperationException` until task 14. No route is silently changed or claimed.
+The device discovery instrumentation smoke test is compiled; execution still requires
+a device/emulator and is reported separately on the board.
+
 ## Verification
 
 Run from the repository root using the checked-in Gradle wrapper and the toolchains/
@@ -210,7 +243,8 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
 ```bash
 ./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
   :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
-  :sdk-audio:recorderLifecycleCoverage :sdk-transport:testDebugUnitTest \
+  :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
+  :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```
 
@@ -239,6 +273,10 @@ line/branch coverage of all `AndroidAudioRecorder` and `RecordingStatistics`
 executable classes, with no SDK executable exclusions. Reports are
 under `sdk-audio/build/reports/recorder-lifecycle-coverage/`. Thread/latch tests do
 not establish real microphone/permission/device behavior or hardware timing.
+
+`:sdk-audio:deviceDiscoveryCoverage` requires nonempty 100% line/branch coverage of
+all new device discovery manager/provider/descriptor executable classes, including
+the Android boundary. Reports: `sdk-audio/build/reports/device-discovery-coverage/`.
 
 ## Session State Machine (Chapter 2)
 
