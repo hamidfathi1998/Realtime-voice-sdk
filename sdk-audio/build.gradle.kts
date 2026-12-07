@@ -193,3 +193,40 @@ tasks.register<JacocoCoverageVerification>("deviceDiscoveryCoverage") {
         }
     }
 }
+
+val playbackConfigClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/audio/PlaybackConfig*.class")
+    include("ir/hfathi/sdk/audio/AudioTrack*.class")
+    include("ir/hfathi/sdk/audio/AndroidAudioTrack*.class")
+}
+val playbackConfigCoverageReport = tasks.register<JacocoReport>("playbackConfigCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing playback config coverage data" }
+        check(playbackConfigClasses.files.isNotEmpty()) { "Empty playback config scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(playbackConfigClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/playback-config-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/playback-config-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("playbackConfigCoverage") {
+    dependsOn(playbackConfigCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(playbackConfigClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}

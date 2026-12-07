@@ -21,7 +21,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 14 on top of the ordered task-6 through task-13 patch chain. Patch
+This describes task 15 on top of the ordered task-6 through task-14 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -38,6 +38,7 @@ prerequisite patches in order before this incremental change.
   Task 12 adds canonical PCM-frame delivery, listener removal and recording metrics.
   Task 13 adds Android input/output device discovery through an injectable provider.
   Task 14 adds live-stream device preferences, change observation and unplug fallback.
+  Task 15 adds validated playback settings and a low-level injectable AudioTrack factory.
 - **Contracts/models, not complete runtime implementations:** `RealtimeVoiceClient`,
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
   models. No session orchestrator, playback engine,
@@ -204,6 +205,38 @@ JVM fake and Robolectric SDK-35 shadow tests
 exercise the platform boundary without opening a microphone; device tests must be
 run separately for real permissions, formats and hardware behavior.
 
+## Playback configuration and platform boundary
+
+`PlaybackConfig` defaults to **24,000 Hz, explicit mono output, signed PCM16,
+2,048 bytes**. Construction/copy rejects rates outside 4,000..192,000 Hz, non-mono/
+stereo output masks, other encodings, and nonpositive, over-1,048,576-byte or incomplete
+channel-frame buffers. `channelCount` is 1 or 2; native buffer capacity is independent
+of the shared PCM model's 65,536-byte per-chunk cap.
+
+`AudioTrackFactory(platform)` accepts an injected `AudioTrackPlatform`, or defaults to
+Android. It queries `AudioTrack.getMinBufferSize` before allocation; nonpositive values
+mean unsupported format, and a requested buffer below the platform minimum fails
+without rounding/allocation. Device/native support is not implied by structurally
+valid settings or a positive minimum. Query/allocation/initialization errors return
+failed `Result`s with hardware errors retaining causes. Uninitialized or state-query
+failing allocations release once; release errors are suppressed on the primary error.
+
+Success transfers an initialized, **unstarted** `AudioTrackAdapter` to the caller,
+which owns serialization and eventual release. The Android boundary uses the stable
+`STREAM_MUSIC` / `MODE_STREAM` constructor available across minSdk 26+, not an
+unverified low-latency/direct/offload configuration. It does not open a microphone,
+request audio focus, negotiate a route or promise hardware latency. Playback audio
+focus and application policy remain the host's responsibility.
+
+Low-level play/pause/stop/flush/release delegate directly; later operation exceptions
+propagate to the owner. Writes are explicitly **nonblocking**, with offsets, counts
+and results measured in scalar Short samples, not bytes. Partial/zero writes and
+negative Android codes are preserved. The adapter does not retry, queue, copy queued
+audio, resample, or report playback metrics; a positive write means native acceptance,
+not audible playback. There is no concrete `AudioPlayer` lifecycle/back-pressure engine
+yet (task 16), nor latency/underrun metrics (task 17). JVM fakes and SDK-35 Robolectric
+shadows do not establish real speaker output, device support or focus/routing behavior.
+
 ## Android device discovery
 
 `AndroidAudioDeviceManager(context)` queries `AudioManager.getDevices(GET_DEVICES_ALL)`
@@ -288,6 +321,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
 ./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
   :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
   :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
+  :sdk-audio:playbackConfigCoverage \
   :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```
@@ -322,6 +356,10 @@ not establish real microphone/permission/device behavior or hardware timing.
 all device discovery/routing manager, provider, observation and descriptor executable
 classes, including the Android boundary. Reports:
 `sdk-audio/build/reports/device-discovery-coverage/`.
+
+`:sdk-audio:playbackConfigCoverage` requires nonempty 100% line/branch coverage of
+all new playback config/factory and Android AudioTrack adapter executable classes,
+without excluding Android code. Reports: `sdk-audio/build/reports/playback-config-coverage/`.
 
 ## Session State Machine (Chapter 2)
 
