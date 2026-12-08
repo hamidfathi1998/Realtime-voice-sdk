@@ -117,3 +117,12 @@ are not preserved. Prefer canonical imports and the README migration instruction
 There is no claim of binary compatibility or an automatic conversion of legacy
 timestamps with unknown units/clock origins. No mass package rename, audio engine,
 resampling, recorder/player or session implementation is part of task 9.
+
+## Task-20 follow-up: composition above the adapters
+
+`:sdk-client` now owns `ir.hfathi.sdk.client.DefaultRealtimeVoiceClient`. It exposes
+core/audio/transport through `api` because its constructor and host contract use
+their public types. This supplies the orchestration boundary anticipated above:
+core remains Kotlin/JVM-only and audio/transport remain siblings. No existing package
+or sample application ID is renamed. The sample does not consume this module yet.
+See [session lifecycle](../session-lifecycle.md) for the incremental runtime contract.
