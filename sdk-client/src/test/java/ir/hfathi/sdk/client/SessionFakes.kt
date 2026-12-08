@@ -104,11 +104,12 @@ internal class FakePlayer(private val calls: Calls) : AudioPlayer {
     override fun isMuted() = false
 }
 
-internal class SessionFixture(dispatcher: CoroutineDispatcher) {
+internal class SessionFixture(dispatcher: CoroutineDispatcher, callbackCapacity: Int = 32) {
     val calls = Calls()
     val transport = FakeTransport(calls)
     val recorder = FakeRecorder(calls)
     val player = FakePlayer(calls)
     val config = WebSocketConfig("wss://example.invalid/voice", connectionTimeoutMs = 100)
-    val client = DefaultRealtimeVoiceClient(transport, recorder, player, config, dispatcher)
+    val client = DefaultRealtimeVoiceClient(transport, recorder, player, config, dispatcher,
+        callbackCapacity = callbackCapacity)
 }

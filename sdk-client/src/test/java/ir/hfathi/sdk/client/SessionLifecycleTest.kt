@@ -52,8 +52,8 @@ class SessionLifecycleTest {
         failure<IllegalStateException> { f.client.startSession() }
         f.client.stopSession()
         f.client.stopSession()
-        assertEquals(listOf("addListener", "connect", "play.start", "record.start",
-            "record.stop", "play.stop", "disconnect", "removeListener"), f.calls.trace)
+        assertEquals(listOf("addListener", "connect", "play.start", "record.addListener", "record.start",
+            "record.stop", "record.removeListener", "play.stop", "disconnect", "removeListener"), f.calls.trace)
         assertEquals(listOf(SessionState.Idle, SessionState.Connecting, SessionState.Connected,
             SessionState.Listening, SessionState.Disconnecting, SessionState.Idle), states)
         assertEquals(listOf(ClientEvent.Disconnected), events)
@@ -72,7 +72,8 @@ class SessionLifecycleTest {
             "addListener" to listOf("removeListener"),
             "connect" to listOf("disconnect", "removeListener"),
             "play.start" to listOf("play.stop", "disconnect", "removeListener"),
-            "record.start" to listOf("record.stop", "play.stop", "disconnect", "removeListener")
+            "record.addListener" to listOf("record.removeListener", "play.stop", "disconnect", "removeListener"),
+            "record.start" to listOf("record.stop", "record.removeListener", "play.stop", "disconnect", "removeListener")
         )
         for ((operation, expected) in releases) for (throws in listOf(false, true)) {
             val f = fixture()
@@ -81,7 +82,8 @@ class SessionLifecycleTest {
             if (throws) f.calls.throwing += operation
             val error = failure<VoiceError> { f.client.startSession() }
             assertSame(cause, error.cause)
-            assertTrue(if (operation.endsWith("start")) error is VoiceError.AudioHardware else error is VoiceError.Network)
+            assertTrue(if (operation.startsWith("record.") || operation == "play.start")
+                error is VoiceError.AudioHardware else error is VoiceError.Network)
             assertEquals(expected, f.calls.trace.takeLast(expected.size))
             assertSame(error, (f.client.state.value as SessionState.Failed).error)
             f.calls.failures.clear()
@@ -151,7 +153,8 @@ class SessionLifecycleTest {
         assertSame(first, error.cause)
         assertEquals(2, first.suppressed.size)
         assertSame(second, first.suppressed[0])
-        assertEquals(listOf("record.stop", "play.stop", "disconnect", "removeListener"), f.calls.trace.takeLast(4))
+        assertEquals(listOf("record.stop", "record.removeListener", "play.stop", "disconnect", "removeListener"),
+            f.calls.trace.takeLast(5))
         assertTrue(f.client.state.value is SessionState.Failed)
         f.calls.failures.clear()
         f.client.stopSession()
@@ -195,10 +198,16 @@ class SessionLifecycleTest {
         f.client.stopSession()
     }
 
-    @Test fun `routing is explicitly unavailable in the lifecycle-only delivery`() = runTest {
+    @Test fun `routing rejects calls while idle or cleanup is pending`() = runTest {
         val f = fixture()
-        failure<UnsupportedOperationException> { f.client.sendAudio(AudioFrame(byteArrayOf(0, 0))) }
-        failure<UnsupportedOperationException> { f.client.interrupt() }
+        failure<IllegalStateException> { f.client.sendAudio(AudioFrame(byteArrayOf(0, 0))) }
+        failure<IllegalStateException> { f.client.interrupt() }
+        f.client.startSession()
+        f.calls.failures["record.stop"] = IllegalStateException("still owned")
+        failure<VoiceError.Unknown> { f.client.stopSession() }
+        failure<IllegalStateException> { f.client.interrupt() }
+        f.calls.failures.clear()
+        f.client.stopSession()
     }
 
     @Test fun `constructor validates timeout and supports the default IO dispatcher`() = runTest {
@@ -208,5 +217,8 @@ class SessionLifecycleTest {
         }
         val client = DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player, f.config)
         assertEquals(SessionState.Idle, client.state.value)
+        for (capacity in listOf(0, 65)) failure<IllegalArgumentException> {
+            DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player, f.config, callbackCapacity = capacity)
+        }
     }
 }

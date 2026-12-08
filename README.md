@@ -12,7 +12,7 @@ for the compatibility decision and migration limits.
 | [`:sdk-core`](sdk-core/build.gradle.kts) | `ir.hfathi.sdk.core`, `ir.hfathi.sdk.core.models`, `ir.hfathi.sdk.core.statemachine` | Kotlin/JVM contracts, session models and state machine; no Android/audio/transport dependency. |
 | [`:sdk-audio`](sdk-audio/build.gradle.kts) | `ir.hfathi.sdk.audio` | Android library with audio/device contracts and models; depends on core. |
 | [`:sdk-transport`](sdk-transport/build.gradle.kts) | `ir.hfathi.sdk.transport`, `ir.hfathi.sdk.protocol` | Android library owning both WebSocket transport and wire framing; depends on core, not audio. |
-| [`:sdk-client`](sdk-client/build.gradle.kts) | `ir.hfathi.sdk.client` | Android composition over core, audio and transport; implements session startup/shutdown. |
+| [`:sdk-client`](sdk-client/build.gradle.kts) | `ir.hfathi.sdk.client` | Android composition over core, audio and transport; owns lifecycle, bounded duplex PCM routing and session events. |
 | [`:sample`](sample/build.gradle.kts) | `ir.hfathi.realtime_voice_sdk` | Android scaffold app depending on all three libraries; its application ID is not an SDK package. |
 
 There is no separate protocol module. Audio and transport are sibling adapters, not
@@ -22,7 +22,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 20 on top of the ordered task-6 through task-19 patch chain. Patch
+This describes task 21 on top of the ordered task-6 through task-20 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -43,11 +43,15 @@ prerequisite patches in order before this incremental change.
   Task 16 adds a bounded FIFO playback worker and deterministic player lifecycle.
   Tasks 17–19 add native playback telemetry, bounded streaming resampling and
   volume/mute plus opt-in native effect ownership. Task 20 adds session lifecycle composition.
+  Task 21 adds bounded duplex PCM routing, sequence ownership, transcript/speech events
+  and playback interruption using an explicit, injectable session codec.
 - **Contracts/models, not complete runtime implementations:**
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
-  models. No session PCM/event router,
-  control-payload codec or acknowledgment engine is provided.
-- **Planned:** session PCM/event routing, token/refresh handling, heartbeat and bounded reconnect.
+  models. The standalone control-message model has no generic codec; the client has
+  a documented SDK-local session-control codec, not a vendor backend protocol.
+  No acknowledgment engine is provided.
+- **Planned:** runtime-loss/concurrent-session hardening, token/refresh handling,
+  heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
 - **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
