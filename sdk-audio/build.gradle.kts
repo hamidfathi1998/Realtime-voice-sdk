@@ -263,3 +263,40 @@ tasks.register<JacocoCoverageVerification>("playerLifecycleCoverage") {
         }
     }
 }
+
+val playbackMetricsClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/audio/PlaybackMetrics*.class")
+    include("ir/hfathi/sdk/audio/PlaybackStatistics*.class")
+    include("ir/hfathi/sdk/audio/PlaybackTelemetry*.class")
+}
+val playbackMetricsCoverageReport = tasks.register<JacocoReport>("playbackMetricsCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing playback metrics coverage data" }
+        check(playbackMetricsClasses.files.isNotEmpty()) { "Empty playback metrics scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(playbackMetricsClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/playback-metrics-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/playback-metrics-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("playbackMetricsCoverage") {
+    dependsOn(playbackMetricsCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(playbackMetricsClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}

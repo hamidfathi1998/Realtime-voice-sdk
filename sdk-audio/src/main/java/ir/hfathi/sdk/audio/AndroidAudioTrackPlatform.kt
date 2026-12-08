@@ -17,7 +17,7 @@ internal class AndroidAudioTrackPlatform : AudioTrackPlatform {
     )
 }
 
-internal class AndroidAudioTrackAdapter(private val track: AudioTrack) : AudioTrackAdapter {
+internal class AndroidAudioTrackAdapter(private val track: AudioTrack) : AudioTrackAdapter, PlaybackTelemetryProvider {
     override val isInitialized: Boolean get() = track.state == AudioTrack.STATE_INITIALIZED
     override val audioSessionId: Int get() = track.audioSessionId
     override fun play() = track.play()
@@ -27,4 +27,7 @@ internal class AndroidAudioTrackAdapter(private val track: AudioTrack) : AudioTr
     override fun write(samples: ShortArray, offset: Int, size: Int): Int =
         track.write(samples, offset, size, AudioTrack.WRITE_NON_BLOCKING)
     override fun release() = track.release()
+    override fun playbackTelemetry(): PlaybackTelemetry = PlaybackTelemetry(
+        track.playbackHeadPosition.toLong() and 0xffff_ffffL, track.underrunCount
+    )
 }

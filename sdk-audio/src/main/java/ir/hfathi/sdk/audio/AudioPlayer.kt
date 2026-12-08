@@ -8,4 +8,5 @@ interface AudioPlayer {
     fun stop(): Result<Unit>
     fun isPlaying(): Boolean
     fun write(frame: AudioFrame): Result<Unit>
+    fun getMetrics(): PlaybackMetrics
 }

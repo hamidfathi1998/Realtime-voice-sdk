@@ -13,7 +13,8 @@ class AndroidAudioPlayer internal constructor(
     private val factory: AudioTrackFactory,
     private val bufferCapacityBytes: Int,
     private val newThread: (Runnable) -> Thread,
-    private val shutdownTimeoutMs: Long
+    private val shutdownTimeoutMs: Long,
+    private val nanoTime: () -> Long = System::nanoTime
 ) : AudioPlayer, AutoCloseable {
     constructor(
         config: PlaybackConfig = PlaybackConfig(),
@@ -45,10 +46,35 @@ class AndroidAudioPlayer internal constructor(
     private var playback: Playback? = null
     private var error: Throwable? = null
     val lastError: Throwable? get() = synchronized(lock) { error }
+    private val statistics = PlaybackStatistics(config.sampleRate, config.channelCount)
+    private var telemetryError: Throwable? = null
+    val lastTelemetryError: Throwable? get() = synchronized(lock) { telemetryError }
+
+    override fun getMetrics(): PlaybackMetrics = synchronized(lock) {
+        playback?.let { refreshTelemetry(it) }
+        statistics.snapshot()
+    }
+
+    private fun refreshTelemetry(run: Playback) {
+        val provider = run.track as? PlaybackTelemetryProvider
+        if (provider == null) {
+            statistics.unavailable()
+            return
+        }
+        try {
+            statistics.observe(provider.playbackTelemetry(), run.queuedSamples)
+            telemetryError = null
+        } catch (failure: Exception) {
+            telemetryError = failure
+            statistics.unavailable()
+        }
+    }
 
     override fun start(): Result<Unit> = synchronized(lock) {
         if (state != State.IDLE) return invalid("start requires a stopped player")
         error = null
+        telemetryError = null
+        statistics.reset()
         val track = factory.create(config).getOrElse { error = it; return Result.failure(it) }
         val run = Playback(track)
         try {
@@ -77,6 +103,7 @@ class AndroidAudioPlayer internal constructor(
             try {
                 action(run.track)
                 state = next
+                statistics.resetTiming()
                 lock.notifyAll()
                 return Result.success(Unit)
             } catch (failure: Exception) {
@@ -150,6 +177,7 @@ class AndroidAudioPlayer internal constructor(
                         check(count in 0..(samples.size - run.offset)) { "Invalid AudioTrack write result: $count" }
                         if (count == 0) lock.wait(10)
                         else {
+                            statistics.written(count, nanoTime())
                             run.queuedSamples -= count
                             run.offset += count
                             if (run.offset == samples.size) {
@@ -174,6 +202,7 @@ class AndroidAudioPlayer internal constructor(
     }
 
     private fun cleanup(run: Playback) {
+        refreshTelemetry(run)
         try { run.track.stop() } catch (failure: Exception) { fail(run, failure) }
         try { run.track.flush() } catch (failure: Exception) { fail(run, failure) }
         try { run.track.release() } catch (failure: Exception) { fail(run, failure) }

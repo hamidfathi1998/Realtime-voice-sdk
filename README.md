@@ -233,8 +233,8 @@ Low-level play/pause/stop/flush/release delegate directly; later operation excep
 propagate to the owner. Writes are explicitly **nonblocking**, with offsets, counts
 and results measured in scalar Short samples, not bytes. Partial/zero writes and
 negative Android codes are preserved. The adapter does not retry, queue, copy queued
-audio, resample, or report playback metrics; a positive write means native acceptance,
-not audible playback. Latency/underrun metrics remain task 17. JVM fakes and SDK-35 Robolectric
+audio or resample; a positive write means native acceptance,
+not audible playback. Optional native telemetry supplies playback-head/underrun readings. JVM fakes and SDK-35 Robolectric
 shadows do not establish real speaker output, device support or focus/routing behavior.
 
 `AndroidAudioPlayer(config, factory, bufferCapacityBytes)` implements `AudioPlayer`.
@@ -260,6 +260,31 @@ worker-thread stop avoids self-join. The host still owns focus and routing polic
 all `AndroidAudioPlayer` executable classes. Reports are under
 `sdk-audio/build/reports/player-lifecycle-coverage/`. Fake-track tests do not establish
 real speaker output or real-time deadlines.
+
+`AudioPlayer.getMetrics()` returns an immutable snapshot under the player lock. Each
+valid start attempt resets counters (including one that fails initialization);
+pause/resume accumulate written samples and omit the pause gap from write jitter.
+Stop/error retain counters and the last pre-release telemetry for inspection. Native
+telemetry is queried on snapshots and before release, never after releasing the track.
+
+- `totalSamplesWritten` counts positive native-accepted scalar PCM16 values, including
+  partial writes; queue acceptance and zero/failed/stale writes do not count.
+- `playbackDurationMs` is complete written channel frames / rate, floored to milliseconds;
+  it measures accepted PCM duration, excluding pauses and wall time, not audible duration.
+- `averageWriteJitterMs` is mean absolute deviation of successive positive write intervals
+  from the preceding write's PCM duration, using a monotonic clock. Empty history is 0.
+- `underruns` is Android's actual per-track underrun counter. `estimatedLatencyMs` estimates
+  pending native frames plus software-queued frames / rate. It is a buffering estimate,
+  not measured speaker/acoustic latency. The unsigned 32-bit playback-head counter is
+  unwrapped between observations; queries must be frequent enough not to miss a full wrap.
+
+Adapters can implement optional `PlaybackTelemetryProvider`. Missing or failed telemetry
+produces null underruns/latency rather than invented zeros. `lastTelemetryError` retains
+query/invalid-counter failures separately from playback errors; a later successful query
+clears it. Telemetry failure does not stop audio. External `AudioPlayer` implementations
+must now implement `getMetrics`. `:sdk-audio:playbackMetricsCoverage` gates all executable
+metrics/statistics/telemetry classes; the existing lifecycle and platform gates cover
+their changed integration. Reports are in `sdk-audio/build/reports/playback-metrics-coverage/`.
 
 ## Android device discovery
 
@@ -346,6 +371,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
   :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
   :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
   :sdk-audio:playbackConfigCoverage :sdk-audio:playerLifecycleCoverage \
+  :sdk-audio:playbackMetricsCoverage \
   :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```

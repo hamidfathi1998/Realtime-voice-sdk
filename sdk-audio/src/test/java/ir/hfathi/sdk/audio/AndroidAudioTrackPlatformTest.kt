@@ -92,6 +92,8 @@ class PlaybackAudioTrackShadow {
     }
     @Implementation fun getState(): Int { calls += "state"; return state }
     @Implementation fun getAudioSessionId(): Int = 18
+    @Implementation fun getPlaybackHeadPosition(): Int { telemetryFailure?.let { throw it }; return headPosition }
+    @Implementation fun getUnderrunCount(): Int = underruns
     @Implementation fun play() { calls += "play"; operationFailure?.let { throw it } }
     @Implementation fun pause() { calls += "pause"; operationFailure?.let { throw it } }
     @Implementation fun stop() { calls += "stop"; operationFailure?.let { throw it } }
@@ -106,6 +108,9 @@ class PlaybackAudioTrackShadow {
         var minimum = 2048
         var state = AudioTrack.STATE_INITIALIZED
         var writeResult = 0
+        var headPosition = 0
+        var underruns = 0
+        var telemetryFailure: Exception? = null
         var queryFailure: Exception? = null
         var constructorFailure: Exception? = null
         var operationFailure: Exception? = null
@@ -120,6 +125,7 @@ class PlaybackAudioTrackShadow {
         }
         fun reset() {
             minimum = 2048; state = AudioTrack.STATE_INITIALIZED; writeResult = 0
+            headPosition = 0; underruns = 0; telemetryFailure = null
             queryFailure = null; constructorFailure = null; operationFailure = null
             minimumArguments = emptyList(); constructorArguments = emptyList()
             writeSamples = null; writeArguments = emptyList(); calls.clear()
