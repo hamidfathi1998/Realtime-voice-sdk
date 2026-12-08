@@ -286,6 +286,32 @@ must now implement `getMetrics`. `:sdk-audio:playbackMetricsCoverage` gates all 
 metrics/statistics/telemetry classes; the existing lifecycle and platform gates cover
 their changed integration. Reports are in `sdk-audio/build/reports/playback-metrics-coverage/`.
 
+## Streaming PCM sample-rate conversion
+
+`PcmResampler(inputRate, outputRate, channels = 1)` accepts signed PCM16 interleaved
+mono/stereo arrays at 8,000, 16,000, 24,000, 32,000, 44,100 and 48,000 Hz in either
+direction. Other rates/channel counts fail explicitly. `process` accepts empty chunks
+or complete channel frames, up to 32,768 scalar samples per call; validation precedes
+state changes. Returned arrays are caller-owned. One copied channel frame and a bounded
+integer phase are retained, so chunked and whole input produce bit-identical output.
+
+Conversion uses linear interpolation with rational phase, rounding to nearest PCM16
+value without overflowing signed endpoints. It holds back one input frame to interpolate
+across chunk boundaries. `flush` holds the last frame for its remaining period, emits
+the tail and resets; total output frames equal `ceil(inputFrames * outputRate / inputRate)`.
+Empty/repeated flush returns empty. `reset` discards the pending tail and starts a new
+independent stream. At most 196,608 scalar samples (393,216 bytes) are returned per process
+call at the largest 6x expansion; flush returns at most six channel frames. Split larger
+output into `AudioFrame.MAX_PAYLOAD_BYTES` chunks before playback/transport delivery.
+
+Instances belong to one caller/thread; no lock, timestamp mapping or automatic I/O
+conversion is provided. Linear interpolation has no anti-alias filter: downsampling
+can alias high frequencies. This is a documented deterministic converter, with no
+band-limited/high-fidelity claim. Tests cover all 36 rate pairs, mono/stereo, constant
+and low-frequency sine vectors, single-frame chunks, empty/single input, signed extrema,
+flush/reset, invalid input and maximum allocation. `:sdk-audio:resamplingCoverage` requires
+100% lines/branches; reports are under `sdk-audio/build/reports/resampling-coverage/`.
+
 ## Android device discovery
 
 `AndroidAudioDeviceManager(context)` queries `AudioManager.getDevices(GET_DEVICES_ALL)`
@@ -371,7 +397,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
   :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
   :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
   :sdk-audio:playbackConfigCoverage :sdk-audio:playerLifecycleCoverage \
-  :sdk-audio:playbackMetricsCoverage \
+  :sdk-audio:playbackMetricsCoverage :sdk-audio:resamplingCoverage \
   :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```

@@ -300,3 +300,36 @@ tasks.register<JacocoCoverageVerification>("playbackMetricsCoverage") {
         }
     }
 }
+
+val resamplingClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) { include("ir/hfathi/sdk/audio/PcmResampler*.class") }
+val resamplingCoverageReport = tasks.register<JacocoReport>("resamplingCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing resampling coverage data" }
+        check(resamplingClasses.files.isNotEmpty()) { "Empty resampling scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(resamplingClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/resampling-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/resampling-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("resamplingCoverage") {
+    dependsOn(resamplingCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(resamplingClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}
