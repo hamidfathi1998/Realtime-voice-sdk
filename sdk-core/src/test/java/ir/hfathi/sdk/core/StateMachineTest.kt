@@ -69,7 +69,7 @@ class StateMachineTest {
     fun `events are emitted and observed through SharedFlow`() = runTest {
         val sm = SessionStateMachine()
         sm.events.test {
-            val audioChunk = AudioFrame(byteArrayOf(0x01, 0x02, 0x03), 1000L, 24000, 1)
+            val audioChunk = AudioFrame(byteArrayOf(0x01, 0x02, 0x03, 0x04), 1000L, 24000, 1)
             sm.emitEvent(ClientEvent.ServerAudioChunk(audioChunk))
             val received = awaitItem()
             assertTrue(received is ClientEvent.ServerAudioChunk)
