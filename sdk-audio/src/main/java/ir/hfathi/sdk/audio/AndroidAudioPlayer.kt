@@ -49,6 +49,18 @@ class AndroidAudioPlayer internal constructor(
     private val statistics = PlaybackStatistics(config.sampleRate, config.channelCount)
     private var telemetryError: Throwable? = null
     val lastTelemetryError: Throwable? get() = synchronized(lock) { telemetryError }
+    private val volume = PlaybackVolumeState()
+
+    override fun getVolume(): Float = synchronized(lock) { volume.volume }
+    override fun isMuted(): Boolean = synchronized(lock) { volume.muted }
+    override fun setVolume(volume: Float): Result<Unit> = synchronized(lock) {
+        if (state == State.STOPPING) return invalid("Playback is stopping")
+        runCatching { this.volume.setVolume(volume, playback?.track) }
+    }
+    override fun setMuted(muted: Boolean): Result<Unit> = synchronized(lock) {
+        if (state == State.STOPPING) return invalid("Playback is stopping")
+        runCatching { volume.setMuted(muted, playback?.track) }
+    }
 
     override fun getMetrics(): PlaybackMetrics = synchronized(lock) {
         playback?.let { refreshTelemetry(it) }
@@ -79,6 +91,7 @@ class AndroidAudioPlayer internal constructor(
         val run = Playback(track)
         try {
             run.thread = newThread(Runnable { playbackLoop(run) })
+            volume.apply(track)
             track.play()
             playback = run
             state = State.PLAYING

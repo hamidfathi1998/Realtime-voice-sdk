@@ -333,3 +333,41 @@ tasks.register<JacocoCoverageVerification>("resamplingCoverage") {
         }
     }
 }
+
+val audioControlsClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/audio/AudioEffect*.class")
+    include("ir/hfathi/sdk/audio/AndroidAudioEffect*.class")
+    include("ir/hfathi/sdk/audio/EffectAudioRecord*.class")
+    include("ir/hfathi/sdk/audio/PlaybackVolume*.class")
+}
+val audioControlsCoverageReport = tasks.register<JacocoReport>("audioControlsCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(recordingCoverageData.get().asFile.isFile) { "Missing audio controls coverage data" }
+        check(audioControlsClasses.files.isNotEmpty()) { "Empty audio controls scope" }
+    }
+    executionData(recordingCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(audioControlsClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/audio-controls-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/audio-controls-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("audioControlsCoverage") {
+    dependsOn(audioControlsCoverageReport)
+    executionData(recordingCoverageData)
+    classDirectories.from(audioControlsClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
+}

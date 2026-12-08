@@ -286,6 +286,50 @@ must now implement `getMetrics`. `:sdk-audio:playbackMetricsCoverage` gates all 
 metrics/statistics/telemetry classes; the existing lifecycle and platform gates cover
 their changed integration. Reports are in `sdk-audio/build/reports/playback-metrics-coverage/`.
 
+## Per-track volume, mute and optional recording effects
+
+`AudioPlayer.setVolume` accepts finite linear gain in [0,1]; invalid values fail without
+changing the requested state. `setMuted(true)` applies zero native gain while retaining
+the desired volume, so unmute restores it. Gain/mute survive pause and stop/restart and
+are applied before starting each new native track. Muting preserves PCM data, queue
+ordering and sample statistics. These are per-track controls, independent of Android's
+shared music volume. Native failures leave the last accepted desired state intact;
+changes during shutdown fail. External `AudioPlayer` implementations now supply the
+four volume/mute methods. An adapter can implement `PlaybackVolumeControl`; unsupported
+adapters accept only the default unity gain and explicitly reject changed gain/mute.
+
+`AndroidAudioEffectProvider` queries actual AEC, noise-suppression and automatic-gain
+availability and creates Android session effects. `AudioEffects(sessionId, provider)`
+requires a positive live recording-session ID, reports availability as a `Result`, and
+owns explicitly enabled effects until disable/close. Unsupported, null allocation,
+activation status and disabled-after-enable failures remain failures. Activation failures
+release partial allocations; close tries every owned release once and retains cleanup
+causes. Successful enable reports native acceptance, not measured acoustic quality or
+a guarantee that another client cannot later change effect control. There is no software
+pass-through posing as AEC/NS/AGC. No effect is enabled by default or just by config hints.
+
+For managed capture ownership, pass the opt-in platform through the existing factory:
+
+```kotlin
+val factory = AudioRecordFactory(EffectAudioRecordPlatform(
+    setOf(AudioEffectType.ACOUSTIC_ECHO_CANCELLATION, AudioEffectType.NOISE_SUPPRESSION)
+))
+val recorder = AndroidAudioRecorder(factory = factory)
+```
+
+The decorator starts requested effects on the actual native session before recording,
+fails capture when a required effect cannot start, and releases partial/complete effect
+sets with that recording handle. Pause/resume allocate a new native session and new
+effects. The ordinary factory remains unchanged. Low-level platform adapters, including
+the decorator, are caller-serialized; the recorder owns this serialization and cleanup.
+Standalone `AudioEffects` callers must close effects before releasing their native
+recording session. Availability errors are not reported as fabricated false values.
+
+`:sdk-audio:audioControlsCoverage` gates all effect/provider/decorator/volume-state logic;
+the existing playback gates cover their changed player/Android integration. Tests use
+fakes and SDK-35 Robolectric shadows; no real AEC quality, speaker mute or device effect
+support is claimed. Reports are in `sdk-audio/build/reports/audio-controls-coverage/`.
+
 ## Streaming PCM sample-rate conversion
 
 `PcmResampler(inputRate, outputRate, channels = 1)` accepts signed PCM16 interleaved
@@ -398,6 +442,7 @@ Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks
   :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
   :sdk-audio:playbackConfigCoverage :sdk-audio:playerLifecycleCoverage \
   :sdk-audio:playbackMetricsCoverage :sdk-audio:resamplingCoverage \
+  :sdk-audio:audioControlsCoverage \
   :sdk-transport:testDebugUnitTest \
   :sample:testDebugUnitTest --rerun-tasks --console=plain
 ```

@@ -9,4 +9,8 @@ interface AudioPlayer {
     fun isPlaying(): Boolean
     fun write(frame: AudioFrame): Result<Unit>
     fun getMetrics(): PlaybackMetrics
+    fun setVolume(volume: Float): Result<Unit>
+    fun getVolume(): Float
+    fun setMuted(muted: Boolean): Result<Unit>
+    fun isMuted(): Boolean
 }

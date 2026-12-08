@@ -81,6 +81,16 @@ class AndroidAudioTrackPlatformTest {
         assertTrue(AudioTrackFactory().create(PlaybackConfig()).isFailure)
         assertEquals(1, PlaybackAudioTrackShadow.calls.count { it == "release" })
     }
+
+    @Test fun `native gain delegates exactly and negative platform status remains a failure`() {
+        val handle = AudioTrackFactory().create(PlaybackConfig()).getOrThrow()
+        val control = handle as PlaybackVolumeControl
+        control.setPlaybackVolume(0f); assertEquals(0f, PlaybackAudioTrackShadow.volume)
+        control.setPlaybackVolume(0.5f); assertEquals(0.5f, PlaybackAudioTrackShadow.volume)
+        PlaybackAudioTrackShadow.volumeResult = AudioTrack.ERROR_INVALID_OPERATION
+        assertThrows(IllegalStateException::class.java) { control.setPlaybackVolume(1f) }
+        handle.release()
+    }
 }
 
 @Implements(AudioTrack::class)
@@ -94,6 +104,10 @@ class PlaybackAudioTrackShadow {
     @Implementation fun getAudioSessionId(): Int = 18
     @Implementation fun getPlaybackHeadPosition(): Int { telemetryFailure?.let { throw it }; return headPosition }
     @Implementation fun getUnderrunCount(): Int = underruns
+    @Implementation fun setVolume(volume: Float): Int {
+        PlaybackAudioTrackShadow.volume = volume
+        return volumeResult
+    }
     @Implementation fun play() { calls += "play"; operationFailure?.let { throw it } }
     @Implementation fun pause() { calls += "pause"; operationFailure?.let { throw it } }
     @Implementation fun stop() { calls += "stop"; operationFailure?.let { throw it } }
@@ -111,6 +125,8 @@ class PlaybackAudioTrackShadow {
         var headPosition = 0
         var underruns = 0
         var telemetryFailure: Exception? = null
+        var volume = 1f
+        var volumeResult = AudioTrack.SUCCESS
         var queryFailure: Exception? = null
         var constructorFailure: Exception? = null
         var operationFailure: Exception? = null
@@ -126,6 +142,7 @@ class PlaybackAudioTrackShadow {
         fun reset() {
             minimum = 2048; state = AudioTrack.STATE_INITIALIZED; writeResult = 0
             headPosition = 0; underruns = 0; telemetryFailure = null
+            volume = 1f; volumeResult = AudioTrack.SUCCESS
             queryFailure = null; constructorFailure = null; operationFailure = null
             minimumArguments = emptyList(); constructorArguments = emptyList()
             writeSamples = null; writeArguments = emptyList(); calls.clear()

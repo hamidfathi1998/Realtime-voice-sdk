@@ -256,6 +256,7 @@ class AndroidAudioPlayerTest {
                 } else assertTrue(failure.message!!.contains("timed out"))
                 assertTrue(player.start().isFailure); assertTrue(player.pause().isFailure)
                 assertTrue(player.resume().isFailure); assertTrue(player.write(frame(1)).isFailure)
+                assertTrue(player.setVolume(0.5f).isFailure); assertTrue(player.setMuted(true).isFailure)
                 assertEquals(0, handle.releases.get())
             } finally { Thread.interrupted(); gate.countDown(); handle.awaitRelease(); player.close() }
             assertEquals(1, handle.releases.get())
