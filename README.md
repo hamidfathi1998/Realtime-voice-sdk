@@ -23,7 +23,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 24 on top of the ordered task-6 through task-23 patch chain. Patch
+This describes task 25 on top of the ordered task-6 through task-24 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -62,10 +62,18 @@ prerequisite patches in order before this incremental change.
   retained; see the shared contract below and ADR 0001's task-9 follow-up.
 - **Sample:** validates a TLS server address, requests microphone consent and exposes
   Start/Stop/Interrupt using `DefaultRealtimeVoiceClient`. Status follows the SDK;
-  no connection is simulated. A compatible server must be provided separately.
+  no connection is simulated. Run the bundled reference server separately for local checks.
   See [sample setup and lifecycle](docs/sample-app.md). Transcript/event display
   remains a later task. `AudioModule.isReady` and `TransportModule.isReady` are
   linkage anchors, not runtime connection or hardware checks.
+
+## Local reference server
+
+The independent [Kotlin/Ktor reference server](reference-server/README.md) lives in
+this repository beside the Android modules. It supports paced reference speech and
+bounded microphone echo over the SDK-local binary WSS protocol. Follow
+[local TLS, USB setup and manual device checks](docs/local-server.md). Its existence
+does not imply ASR/AI conversation, measured physical audio quality or client reconnect.
 
 ## Shared PCM frame
 
