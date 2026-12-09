@@ -48,7 +48,8 @@ abstract class TransportManagerContractTest {
 
     private fun config() = WebSocketConfig(
         url = "ws://${server.hostName}:${server.port}",
-        useSSL = false
+        useSSL = false,
+        maxReconnectAttempts = 0
     )
 
     private fun waitUntilConnected() {

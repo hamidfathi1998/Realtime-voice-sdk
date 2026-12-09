@@ -70,7 +70,7 @@ class OkHttpFrameIoIntegrationTest {
 
     @AfterEach
     fun tearDown() {
-        transport.disconnect()
+        transport.close()
         server.shutdown()
     }
 
@@ -179,5 +179,29 @@ class OkHttpFrameIoIntegrationTest {
         assertTrue(later.frames.isEmpty())
         assertTrue(later.errors.isEmpty())
         assertIs<IllegalStateException>(transport.send(frame).exceptionOrNull())
+    }
+
+    @Test
+    fun `MockWebServer heartbeat echo remote close and bounded reconnect preserve listeners`() {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { sockets.add(webSocket) }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { webSocket.send(bytes) }
+        }))
+        val probe = Probe()
+        transport.addMessageListener(probe)
+        transport.connect(WebSocketConfig(server.url("/heartbeat").toString().replaceFirst("http://", "ws://"),
+            useSSL = false, maxReconnectAttempts = 1, initialBackoffMs = 1, maxBackoffMs = 1,
+            heartbeatIntervalMs = 500, heartbeatTimeoutMs = 500)).getOrThrow()
+        assertEquals("connected", probe.next())
+        val first = assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+        assertEquals("frame", probe.next())
+        assertEquals(FrameType.HEARTBEAT, assertNotNull(probe.frames.poll()).frameType)
+        assertTrue(first.close(1000, "controlled close"))
+        assertEquals("connected", probe.next())
+        assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+        assertEquals("frame", probe.next())
+        assertEquals(FrameType.HEARTBEAT, assertNotNull(probe.frames.poll()).frameType)
+        assertTrue(transport.isConnected())
+        assertTrue(probe.errors.isEmpty())
     }
 }

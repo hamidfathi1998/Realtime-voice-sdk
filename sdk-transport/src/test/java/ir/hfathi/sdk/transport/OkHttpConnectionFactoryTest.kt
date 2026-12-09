@@ -43,7 +43,7 @@ class OkHttpConnectionFactoryTest {
     }
 
     private class Harness {
-        val config = WebSocketConfig("ws://localhost", useSSL = false)
+        val config = WebSocketConfig("ws://localhost", useSSL = false, maxReconnectAttempts = 0)
         val request = Request.Builder().url(config.url).build()
         val socket = mockk<WebSocket>(relaxed = true)
         val dispatcher = Dispatcher()

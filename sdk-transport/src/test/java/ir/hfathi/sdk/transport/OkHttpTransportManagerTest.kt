@@ -16,7 +16,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class OkHttpTransportManagerTest {
-    private val config = WebSocketConfig("ws://localhost/session", useSSL = false)
+    private val config = WebSocketConfig("ws://localhost/session", useSSL = false, maxReconnectAttempts = 0)
 
     private class FakeConnection : TransportConnection {
         var closes = 0

@@ -66,8 +66,12 @@ send window ended, not that the hardware speaker drained. The server emits no
 transcripts; future sample fixture/transcript tests must label synthetic events.
 
 Fault checks use `RVSDK_DELAY_MS=1500` or `RVSDK_DISCONNECT_AFTER_FRAMES=30`. Check the
-actual error state and manual recovery with Stop/Start. Automatic recovery is part
-of task 27, not an implication of this server's WebSocket ping/pong.
+actual error state and manual recovery with Stop/Start. Task 27 adds recovery at the
+transport layer; the session client still terminates on transport errors and does
+not automatically resume microphone/session state. See
+[transport recovery](transport-lifecycle.md) for the independent real WSS check.
+SDK `HEARTBEAT` probes are echoed by payload and bypass the application's receive
+sequence/disconnect counter. Ktor's RFC 6455 WebSocket ping/pong is independent.
 
 ## Physical-device and recording procedure
 
