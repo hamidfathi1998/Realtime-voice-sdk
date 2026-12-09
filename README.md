@@ -23,7 +23,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 24 on top of the ordered task-6 through task-23 patch chain. Patch
+This describes task 26 on top of the ordered task-6 through task-25 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -49,23 +49,34 @@ prerequisite patches in order before this incremental change.
   Task 22 adds startup cancellation, runtime transport-loss cleanup and concurrent-call recovery.
   Task 23 adds injectable token/refresh policy, bearer headers, safe diagnostic projections
   and measured security-boundary coverage. See [security contracts](docs/security-contracts.md).
+  Task 27 adds an injectable SDK HEARTBEAT scheduler and bounded reconnect with jitter;
+  WebSocket ping/pong remains an independent OkHttp mechanism.
 - **Contracts/models, not complete runtime implementations:**
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
   models. The standalone control-message model has no generic codec; the client has
   a documented SDK-local session-control codec, not a vendor backend protocol.
   No acknowledgment engine is provided.
-- **Planned:** heartbeat and bounded reconnect. No vendor credential service is supplied.
-  Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
-  that scheduling/recovery is implemented.
+- **Planned:** vendor credential service and application-session resumption. The
+  transport heartbeat/reconnect policy does not replay audio or acknowledge delivery.
 - **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
   not separate runtime models. Old constructors/properties and JVM classes are not
   retained; see the shared contract below and ADR 0001's task-9 follow-up.
 - **Sample:** validates a TLS server address, requests microphone consent and exposes
   Start/Stop/Interrupt using `DefaultRealtimeVoiceClient`. Status follows the SDK;
-  no connection is simulated. A compatible server must be provided separately.
-  See [sample setup and lifecycle](docs/sample-app.md). Transcript/event display
-  remains a later task. `AudioModule.isReady` and `TransportModule.isReady` are
+  no connection is simulated. Run the bundled reference server separately for local checks.
+  Task 26 adds bounded partial/final transcript display, SDK event/audio counters,
+  error-specific recovery advice and single-owner subscriptions across recreation.
+  See [sample setup and lifecycle](docs/sample-app.md). Fixture controls are synthetic;
+  the reference server does not generate transcripts. `AudioModule.isReady` and `TransportModule.isReady` are
   linkage anchors, not runtime connection or hardware checks.
+
+## Local reference server
+
+The independent [Kotlin/Ktor reference server](reference-server/README.md) lives in
+this repository beside the Android modules. It supports paced reference speech and
+bounded microphone echo over the SDK-local binary WSS protocol. Follow
+[local TLS, USB setup and manual device checks](docs/local-server.md). Its existence
+does not imply ASR/AI conversation, measured physical audio quality or client reconnect.
 
 ## Shared PCM frame
 

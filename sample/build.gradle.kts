@@ -107,3 +107,16 @@ tasks.register<JacocoCoverageVerification>("samplePolicyCoverage") {
         }
     }
 }
+
+// Explicit live-engine check, separate from deterministic unit tests and device audio.
+tasks.register<JavaExec>("verifyReferenceServer") {
+    dependsOn("compileDebugUnitTestSources")
+    val unitTests = tasks.named<Test>("testDebugUnitTest")
+    classpath = files(unitTests.map { it.classpath }, unitTests.map { it.testClassesDirs })
+    mainClass.set("ir.hfathi.realtime_voice_sdk.ReferenceServerCheck")
+    doFirst {
+        args(listOf("rvsdkSmokeEndpoint", "rvsdkSmokePcm", "rvsdkSmokeTrustStore").map {
+            providers.gradleProperty(it).orNull ?: error("Provide -P$it (see sample/scripts/check-reference-events.py)")
+        })
+    }
+}

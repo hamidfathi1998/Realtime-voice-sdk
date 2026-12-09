@@ -12,6 +12,9 @@ data class WebSocketConfig(
     val maxReconnectAttempts: Int = 5,
     val initialBackoffMs: Long = 1000,
     val maxBackoffMs: Long = 32000,
+    val heartbeatIntervalMs: Long = 30000,
+    val heartbeatTimeoutMs: Long = 10000,
+    val reconnectJitterRatio: Double = 0.2,
     val accessToken: AccessToken? = null
 ) {
     // URLs can contain credentials, query tokens or user identifiers.

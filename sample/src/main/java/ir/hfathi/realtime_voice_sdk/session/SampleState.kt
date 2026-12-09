@@ -1,12 +1,14 @@
 package ir.hfathi.realtime_voice_sdk.session
 
 import ir.hfathi.sdk.core.models.SessionState
+import ir.hfathi.sdk.core.models.VoiceError
 import java.net.URI
 
 enum class EndpointStatus { MISSING, INVALID, READY }
 enum class SampleOperation { NONE, STARTING, STOPPING, INTERRUPTING }
 enum class SampleFailure { PREPARE, START, STOP, INTERRUPT }
 enum class SampleStatus { IDLE, CONNECTING, CONNECTED, LISTENING, SPEAKING, DISCONNECTING, FAILED }
+enum class SampleAdvice { NONE, NETWORK, AUTHENTICATION, AUDIO, PROTOCOL, UNKNOWN }
 
 /** This sample accepts TLS endpoints only, with no credentials/query/fragment or stored secrets. */
 fun endpointStatus(text: String): EndpointStatus {
@@ -24,8 +26,20 @@ data class SampleState(
     val session: SessionState = SessionState.Idle,
     val operation: SampleOperation = SampleOperation.NONE,
     val hasSession: Boolean = false,
-    val failure: SampleFailure? = null
+    val failure: SampleFailure? = null,
+    val events: SampleEvents = SampleEvents()
 ) {
+    val advice: SampleAdvice get() {
+        val current = session
+        if (current !is SessionState.Failed) return SampleAdvice.NONE
+        return when (current.error) {
+            is VoiceError.Network -> SampleAdvice.NETWORK
+            is VoiceError.Authentication -> SampleAdvice.AUTHENTICATION
+            is VoiceError.AudioHardware -> SampleAdvice.AUDIO
+            is VoiceError.Protocol -> SampleAdvice.PROTOCOL
+            is VoiceError.Unknown -> SampleAdvice.UNKNOWN
+        }
+    }
     val configuration: EndpointStatus get() = endpointStatus(endpoint)
     val canEdit: Boolean get() = !hasSession && operation == SampleOperation.NONE
     val canRequestPermission: Boolean get() = canEdit && !permissionGranted

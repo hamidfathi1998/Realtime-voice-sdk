@@ -98,8 +98,9 @@ The audio contracts expose synchronous operation failures, not asynchronous nati
 worker-error callbacks. The client handles exceptions/results from start/stop/write
 and queued PCM processing; it cannot observe a recorder/player worker failure that
 its adapter does not report. Native Android adapter `lastError` remains separately
-inspectable. Recovery is an explicit fresh start after release; automatic transport
-reconnect and heartbeat remain later tasks.
+inspectable. Transport reconnect and heartbeat are owned by `OkHttpTransportManager`;
+the session client does not replay captured audio or resume a previous application
+session automatically.
 
 Run `./gradlew :sdk-client:testDebugUnitTest :sdk-client:sessionCoverage
 :sdk-client:assembleDebug --console=plain` (as one shell command). The coverage gate
