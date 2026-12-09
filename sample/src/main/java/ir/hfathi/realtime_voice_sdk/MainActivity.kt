@@ -20,6 +20,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import ir.hfathi.realtime_voice_sdk.databinding.ActivityMainBinding
 import ir.hfathi.realtime_voice_sdk.session.EndpointStatus
 import ir.hfathi.realtime_voice_sdk.session.SampleFailure
+import ir.hfathi.realtime_voice_sdk.session.SampleAdvice
 import ir.hfathi.realtime_voice_sdk.session.SampleOperation
 import ir.hfathi.realtime_voice_sdk.session.SampleState
 import ir.hfathi.realtime_voice_sdk.session.SampleStatus
@@ -89,14 +90,31 @@ class MainActivity : AppCompatActivity() {
             SampleStatus.FAILED -> R.string.status_failed
         })
         binding.sessionProgress.visibility = if (state.operation == SampleOperation.NONE) View.GONE else View.VISIBLE
-        binding.sessionError.visibility = if (state.failure == null) View.GONE else View.VISIBLE
-        state.failure?.let {
-            binding.sessionError.setText(when (it) {
+        val error = when (state.advice) {
+            SampleAdvice.NETWORK -> R.string.advice_network
+            SampleAdvice.AUTHENTICATION -> R.string.advice_authentication
+            SampleAdvice.AUDIO -> R.string.advice_audio
+            SampleAdvice.PROTOCOL -> R.string.advice_protocol
+            SampleAdvice.UNKNOWN -> R.string.advice_unknown
+            SampleAdvice.NONE -> when (state.failure) {
                 SampleFailure.PREPARE -> R.string.error_prepare
                 SampleFailure.START -> R.string.error_start
                 SampleFailure.STOP -> R.string.error_stop
                 SampleFailure.INTERRUPT -> R.string.error_interrupt
-            })
+                null -> null
+            }
         }
+        binding.sessionError.visibility = if (error == null) View.GONE else View.VISIBLE
+        error?.let { binding.sessionError.setText(it) }
+        val events = state.events
+        binding.eventCounters.text = getString(R.string.event_counters, events.received, events.audioChunks,
+            events.audioBytes, events.interruptions, events.disconnects)
+        binding.speechStatus.setText(if (events.userSpeaking) R.string.speech_started else R.string.speech_stopped)
+        binding.transcripts.text = if (events.transcripts.isEmpty()) getString(R.string.no_transcripts)
+            else events.transcripts.joinToString("\n\n") { entry ->
+                getString(R.string.transcript_entry,
+                    getString(if (entry.isUser) R.string.speaker_user else R.string.speaker_server),
+                    getString(if (entry.isFinal) R.string.transcript_final else R.string.transcript_partial), entry.text)
+            }
     }
 }

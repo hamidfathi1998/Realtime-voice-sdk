@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Realtime-voice-sdk</string>
     <string name="sample_title">Realtime Voice</string>
-    <string name="sample_intro">Enter your compatible voice server address, allow microphone access, then start a session. This sample includes no server or sign-in service.</string>
+    <string name="sample_intro">Enter your compatible voice server address, allow microphone access, then start a session. The companion reference server provides fixture playback and loopback; it has no ASR, AI or sign-in service.</string>
     <string name="endpoint_label">Server address (wss://…)</string>
     <string name="invalid_endpoint">Use a wss:// address with a host and valid port, without credentials, a query or fragment.</string>
     <string name="audio_format">Audio: 16 kHz · mono · PCM16. Your server must support this format and the SDK session protocol.</string>
@@ -23,4 +23,22 @@
     <string name="error_start">Could not start the session. Check your server and microphone access, then stop before retrying.</string>
     <string name="error_stop">Could not release all session resources. Try Stop again.</string>
     <string name="error_interrupt">Could not interrupt the session. Stop before trying again.</string>
+    <string name="advice_network">Connection lost or unavailable. Check the server, adb reverse and local CA/hostname, then Stop and Start again.</string>
+    <string name="advice_authentication">Authentication failed. Check the host app token provider; never paste credentials into the server address. Stop before retrying.</string>
+    <string name="advice_audio">Audio hardware failed. Check microphone permission, selected route and other apps using audio, then Stop before retrying.</string>
+    <string name="advice_protocol">Server data is incompatible. Check the SDK v1 framing and 16 kHz mono PCM16 format, then Stop before retrying.</string>
+    <string name="advice_unknown">Session failed. Stop to release resources, check the local setup and retry.</string>
+    <string name="events_title">SDK events</string>
+    <string name="event_counters">Events: %1$d · Audio chunks: %2$d · Received PCM bytes: %3$d\nInterruptions: %4$d · Disconnects: %5$d</string>
+    <string name="event_counters_initial">Events: 0 · Audio chunks: 0 · Received PCM bytes: 0\nInterruptions: 0 · Disconnects: 0</string>
+    <string name="speech_started">SDK speech event: started</string>
+    <string name="speech_stopped">SDK speech event: stopped</string>
+    <string name="transcripts_title">Transcripts</string>
+    <string name="transcripts_source">Only text received from the SDK is shown. The reference server has no speech recognition; its control events are synthetic. Counters measure received data, not audible playback or latency.</string>
+    <string name="no_transcripts">No transcripts received.</string>
+    <string name="speaker_user">User</string>
+    <string name="speaker_server">Server</string>
+    <string name="transcript_final">final</string>
+    <string name="transcript_partial">partial</string>
+    <string name="transcript_entry">%1$s · %2$s: %3$s</string>
 </resources>

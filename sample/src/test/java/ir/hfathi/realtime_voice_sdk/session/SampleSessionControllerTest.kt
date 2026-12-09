@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
@@ -309,6 +311,72 @@ class SampleSessionControllerTest {
         runCurrent()
         assertEquals(finalState, f.state)
         assertEquals(1, f.clients.size)
+    }
+
+    @Test fun `events emitted synchronously during start are observed once and survive renderer reattachment`() = runTest {
+        val f = Fixture(backgroundScope)
+        val client = Client().also {
+            it.start = {
+                it.events.emit(ClientEvent.TranscriptReceived("synthetic partial", false, true))
+                it.events.emit(ClientEvent.TranscriptReceived("synthetic final", true, true))
+                it.state.value = SessionState.Listening
+            }
+        }
+        f.prepare = { client }
+        f.ready(); f.controller.start(); f.controller.start()
+        runCurrent()
+        assertEquals(1, client.starts)
+        assertEquals(1, client.events.subscriptionCount.value)
+        assertEquals(1, client.state.subscriptionCount.value)
+        assertEquals(2L, f.state.events.received)
+        assertEquals(listOf(SampleTranscript("synthetic final", true, true)), f.state.events.transcripts)
+        val rendering = backgroundScope.launch { f.controller.state.collect() }
+        runCurrent(); rendering.cancel()
+        val recreated = backgroundScope.launch { f.controller.state.collect() }
+        runCurrent()
+        assertEquals(2L, f.state.events.received)
+        assertEquals(1, client.events.subscriptionCount.value)
+        client.events.emit(ClientEvent.ServerAudioChunk(AudioFrame(ByteArray(640), 0, 16_000)))
+        runCurrent()
+        assertEquals(1L, f.state.events.audioChunks)
+        assertEquals(640L, f.state.events.audioBytes)
+        recreated.cancel()
+        f.controller.stop(); runCurrent()
+        assertEquals(0, client.events.subscriptionCount.value)
+        assertEquals(0, client.state.subscriptionCount.value)
+        client.events.emit(ClientEvent.Disconnected)
+        runCurrent()
+        assertEquals(0L, f.state.events.disconnects)
+        assertEquals(3L, f.state.events.received)
+        f.controller.start(); runCurrent()
+        assertEquals(2L, f.state.events.received) // A new session starts a new display history.
+        assertEquals(1, client.events.subscriptionCount.value)
+    }
+
+    @Test fun `runtime errors disconnects and repeated sessions release all event collectors`() = runTest {
+        val f = Fixture(backgroundScope)
+        f.ready()
+        repeat(3) {
+            f.controller.start(); runCurrent()
+            val client = f.clients.last()
+            client.events.emit(ClientEvent.Disconnected)
+            client.state.value = SessionState.Failed(VoiceError.Network("Synthetic private cause"))
+            runCurrent()
+            assertEquals(1L, f.state.events.disconnects)
+            assertEquals(SampleAdvice.NETWORK, f.state.advice)
+            assertTrue(f.state.canStop)
+            f.controller.stop(); f.controller.stop(); runCurrent()
+            assertEquals(1, client.stops)
+            assertEquals(0, client.events.subscriptionCount.value)
+            assertEquals(0, client.state.subscriptionCount.value)
+            assertEquals(SampleAdvice.NONE, f.state.advice)
+        }
+        f.controller.start(); runCurrent()
+        val active = f.clients.last()
+        backgroundScope.cancel(); runCurrent()
+        assertEquals(0, active.events.subscriptionCount.value)
+        assertEquals(0, active.state.subscriptionCount.value)
+        assertEquals(1, active.stops)
     }
 
     @Test fun `owner cancellation without a client is harmless and cleanup failure remains explicit`() = runTest {
