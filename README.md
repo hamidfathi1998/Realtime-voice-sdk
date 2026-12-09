@@ -14,7 +14,7 @@ for the compatibility decision and migration limits.
 | [`:sdk-transport`](sdk-transport/build.gradle.kts) | `ir.hfathi.sdk.transport`, `ir.hfathi.sdk.protocol` | Android library owning WebSocket transport and wire framing; depends on core/security, not audio. |
 | [`:sdk-client`](sdk-client/build.gradle.kts) | `ir.hfathi.sdk.client` | Android composition over core, audio, transport and security; owns lifecycle, bounded duplex PCM routing and session events. |
 | [`:sdk-security`](sdk-security/build.gradle.kts) | `ir.hfathi.sdk.security` | Kotlin/JVM token/refresh contracts, in-memory expiry policy and diagnostic redaction; no Android or adapter dependency. |
-| [`:sample`](sample/build.gradle.kts) | `ir.hfathi.realtime_voice_sdk` | Android scaffold app depending on all three libraries; its application ID is not an SDK package. |
+| [`:sample`](sample/build.gradle.kts) | `ir.hfathi.realtime_voice_sdk` | Permission-aware Android session controls using the client and native adapters; its application ID is not an SDK package. |
 
 There is no separate protocol module. Audio and transport are sibling adapters, not
 dependencies of core or of each other. Both expose their core dependency with `api`
@@ -23,7 +23,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 23 on top of the ordered task-6 through task-22 patch chain. Patch
+This describes task 24 on top of the ordered task-6 through task-23 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -60,9 +60,12 @@ prerequisite patches in order before this incremental change.
 - **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
   not separate runtime models. Old constructors/properties and JVM classes are not
   retained; see the shared contract below and ADR 0001's task-9 follow-up.
-- **Sample:** displays scaffold/linkage status, not an end-to-end voice session.
-  `AudioModule.isReady` and `TransportModule.isReady` only query the core anchor;
-  they do not prove hardware availability, recording, or a connected WebSocket.
+- **Sample:** validates a TLS server address, requests microphone consent and exposes
+  Start/Stop/Interrupt using `DefaultRealtimeVoiceClient`. Status follows the SDK;
+  no connection is simulated. A compatible server must be provided separately.
+  See [sample setup and lifecycle](docs/sample-app.md). Transcript/event display
+  remains a later task. `AudioModule.isReady` and `TransportModule.isReady` are
+  linkage anchors, not runtime connection or hardware checks.
 
 ## Shared PCM frame
 
