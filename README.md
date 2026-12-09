@@ -23,7 +23,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 25 on top of the ordered task-6 through task-24 patch chain. Patch
+This describes task 26 on top of the ordered task-6 through task-25 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -63,8 +63,10 @@ prerequisite patches in order before this incremental change.
 - **Sample:** validates a TLS server address, requests microphone consent and exposes
   Start/Stop/Interrupt using `DefaultRealtimeVoiceClient`. Status follows the SDK;
   no connection is simulated. Run the bundled reference server separately for local checks.
-  See [sample setup and lifecycle](docs/sample-app.md). Transcript/event display
-  remains a later task. `AudioModule.isReady` and `TransportModule.isReady` are
+  Task 26 adds bounded partial/final transcript display, SDK event/audio counters,
+  error-specific recovery advice and single-owner subscriptions across recreation.
+  See [sample setup and lifecycle](docs/sample-app.md). Fixture controls are synthetic;
+  the reference server does not generate transcripts. `AudioModule.isReady` and `TransportModule.isReady` are
   linkage anchors, not runtime connection or hardware checks.
 
 ## Local reference server

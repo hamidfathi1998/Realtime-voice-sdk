@@ -51,5 +51,21 @@
         <com.google.android.material.button.MaterialButton android:id="@+id/stop_session"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:minHeight="48dp" android:enabled="false" android:text="@string/stop_session" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="@string/events_title"
+            android:textAppearance="?attr/textAppearanceHeadline6" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/event_counters" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="@string/event_counters_initial" />
+        <TextView android:id="@+id/speech_status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/speech_stopped" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="@string/transcripts_title"
+            android:textAppearance="?attr/textAppearanceHeadline6" android:accessibilityHeading="true" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/transcripts_source" />
+        <TextView android:id="@+id/transcripts" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:saveEnabled="false" android:text="@string/no_transcripts" />
     </LinearLayout>
 </ScrollView>

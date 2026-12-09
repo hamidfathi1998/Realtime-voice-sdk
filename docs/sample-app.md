@@ -1,4 +1,4 @@
-# Android sample: permission, configuration and session controls
+# Android sample: session controls, events and transcripts
 
 Task 24 replaces the scaffold screen with controls wired to the native recorder,
 player, WebSocket transport and `DefaultRealtimeVoiceClient`. Apply patches 15–23
@@ -18,7 +18,9 @@ adb shell am start -n ir.hfathi.realtime_voice_sdk/.MainActivity
 Enter a `wss://` address for your compatible server, allow microphone access, then
 choose **Start session**. A host and a port in 1–65535 (when specified) are required;
 credentials, query parameters and fragments are rejected. The app disables cleartext
-traffic. It includes no server, sign-in service, credential field or persisted token.
+traffic. The companion `reference-server/` provides fixture playback and loopback;
+it has no ASR, AI, sign-in service or token issuer. The Android app has no credential
+field or persisted token.
 For a backend requiring authentication, supply an application-owned `TokenProvider`
 at the client composition point; see [security contracts](security-contracts.md).
 
@@ -54,7 +56,32 @@ or speaker format produces a startup error.
   controls have visible labels, touch targets and an input label/error.
 
 For local WSS audio checks, use the [Kotlin reference server](local-server.md).
-Transcript and server-event display are outside task 24 and remain planned for task 26.
+
+## Events and transcripts (task 26)
+
+The screen displays SDK event, received audio-chunk/PCM-byte, Interrupt and
+disconnect counts. These count SDK deliveries, not speaker output, underruns,
+server frames, or end-to-end latency. Speech-start/stop indicators reflect SDK
+control events. Reference-server controls are synthetic test events, not VAD or ASR.
+No transcript is invented for the reference fixture or loopback audio.
+
+For a compatible backend that actually sends transcripts, each speaker's partial
+entry is updated in place until final. Final entries remain in received order;
+identical text in separate final events remains a separate utterance. At most
+50 entries of 2,048 characters each are retained. Conversation text is displayed
+only in memory and is not logged, stored in view state or copied to diagnostics.
+
+The controller subscribes once to SDK state and events **before** starting a
+session. Its ViewModel owns the subscriptions; Activity recreation only renders
+the same StateFlow snapshot and does not replay or duplicate SDK events. Stop
+and owner disposal cancel both subscriptions. A new Start resets the display
+history; Stop retains the last session's counters/transcripts for inspection.
+Process death clears all of it. No second recorder or microphone capture is added.
+
+Runtime errors use the SDK taxonomy to show fixed network/TLS/USB, authentication,
+audio/permission, protocol/PCM or generic recovery instructions. Raw exception
+messages, credentials and server responses are never interpolated. Stop before
+retrying; automatic reconnect remains task 27.
 
 ## Verification scope
 
@@ -72,7 +99,9 @@ and native adapter composition are framework wiring outside that policy gate.
 
 Controller tests use virtual time and fake clients for permission/configuration,
 real-state projection, loading, repeated actions, cancelled startup, late completions,
-permission revocation and cleanup errors. Robolectric tests exercise the actual view
+permission revocation, cleanup errors, synchronous startup events, ordered
+partial/final transcripts, bounded display memory, every error category and
+subscription cleanup across repeated sessions. Robolectric tests exercise the actual view
 for granted/denied permissions, invalid/missing configuration and recreation. The
 instrumentation smoke test launches and recreates the screen without requesting
 permission, opening a microphone or connecting to a server. Compiling it alone does

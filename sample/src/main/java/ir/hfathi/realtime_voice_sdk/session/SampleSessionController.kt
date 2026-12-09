@@ -23,7 +23,12 @@ fun interface SampleClientFactory {
 class SampleSessionController(private val factory: SampleClientFactory, private val scope: CoroutineScope) {
     private val mutableState = MutableStateFlow(SampleState())
     val state: StateFlow<SampleState> = mutableState.asStateFlow()
-    private class OwnedSession(val client: RealtimeVoiceClient, val observation: Job)
+    private class OwnedSession(val client: RealtimeVoiceClient, val stateObservation: Job, val eventObservation: Job) {
+        fun cancelObservations() {
+            stateObservation.cancel()
+            eventObservation.cancel()
+        }
+    }
     private var ownedSession: OwnedSession? = null
     private var action: Job? = null
     private var generation = 0L
@@ -36,7 +41,7 @@ class SampleSessionController(private val factory: SampleClientFactory, private 
                 closed = true
                 generation++
                 action?.cancel()
-                ownedSession?.let { it.observation.cancel() }
+                ownedSession?.let { it.cancelObservations() }
                 withContext(NonCancellable) {
                     try { release() }
                     catch (_: Exception) { mutableState.value = state.value.copy(failure = SampleFailure.STOP) }
@@ -63,9 +68,16 @@ class SampleSessionController(private val factory: SampleClientFactory, private 
             mutableState.value = state.value.copy(failure = SampleFailure.PREPARE)
             return
         }
-        mutableState.value = state.value.copy(hasSession = true, failure = null)
-        val observation = scope.launch { created.state.collect { mutableState.value = state.value.copy(session = it) } }
-        ownedSession = OwnedSession(created, observation)
+        mutableState.value = state.value.copy(hasSession = true, failure = null, events = SampleEvents())
+        // Subscribe before startSession: SDK events have no replay. The ViewModel owns
+        // these collectors, so recreating an Activity only renders the existing state.
+        val stateObservation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            created.state.collect { mutableState.value = state.value.copy(session = it) }
+        }
+        val eventObservation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            created.events.collect { mutableState.value = state.value.copy(events = state.value.events.receive(it)) }
+        }
+        ownedSession = OwnedSession(created, stateObservation, eventObservation)
         runAction(SampleOperation.STARTING, SampleFailure.START) { created.startSession() }
     }
 
@@ -99,7 +111,7 @@ class SampleSessionController(private val factory: SampleClientFactory, private 
     private suspend fun release() {
         val owned = ownedSession ?: return
         owned.client.stopSession()
-        owned.observation.cancel()
+        owned.cancelObservations()
         ownedSession = null
         mutableState.value = state.value.copy(hasSession = false, session = SessionState.Idle, failure = null)
     }
