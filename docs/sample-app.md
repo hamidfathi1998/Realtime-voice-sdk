@@ -53,7 +53,8 @@ or speaker format produces a startup error.
   process death resets it. Status and error text use polite accessibility live regions;
   controls have visible labels, touch targets and an input label/error.
 
-Transcript and server-event display are outside task 24 and remain planned for task 25.
+For local WSS audio checks, use the [Kotlin reference server](local-server.md).
+Transcript and server-event display are outside task 24 and remain planned for task 26.
 
 ## Verification scope
 

@@ -98,6 +98,7 @@ tasks.register<JacocoCoverageVerification>("securityBoundaryCoverage") {
 }
 
 tasks.withType<Test> {
+    systemProperty("rvsdk.fixtures", rootProject.file("protocol-fixtures/v1").absolutePath)
     useJUnitPlatform()
     testLogging {
         events("passed", "skipped", "failed")
