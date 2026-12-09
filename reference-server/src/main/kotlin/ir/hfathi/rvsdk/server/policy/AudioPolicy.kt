@@ -64,7 +64,10 @@ class AudioPolicy(
         when (message.type) {
             1 -> require(message.payload.isNotEmpty() && message.payload.size % 2 == 0 && message.payload.size <= Wire.MAX_PAYLOAD) { "Invalid PCM16" }
             2 -> require(message.payload.contentEquals(byteArrayOf(1, 4))) { "Invalid interrupt" }
-            3, 4 -> Unit
+            // Transport probes have their own sequence; echo the opaque ID without
+            // advancing the application's PCM/control sequence or disconnect counter.
+            3 -> return outgoing(3, message.payload.copyOf(), now)
+            4 -> Unit
             else -> throw IllegalArgumentException("Unexpected client envelope")
         }
         if (!peer.accept(message.sequence)) return null
@@ -74,7 +77,6 @@ class AudioPolicy(
                 cancelAudio()
                 return outgoing(2, byteArrayOf(1, 5), now)
             }
-            3 -> return outgoing(3, message.payload.copyOf(), now)
             1 -> if (!done && pacer == null) {
                 if (options.mode == Mode.REFERENCE) {
                     start(reference, now)

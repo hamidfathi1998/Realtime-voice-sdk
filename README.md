@@ -49,14 +49,15 @@ prerequisite patches in order before this incremental change.
   Task 22 adds startup cancellation, runtime transport-loss cleanup and concurrent-call recovery.
   Task 23 adds injectable token/refresh policy, bearer headers, safe diagnostic projections
   and measured security-boundary coverage. See [security contracts](docs/security-contracts.md).
+  Task 27 adds an injectable SDK HEARTBEAT scheduler and bounded reconnect with jitter;
+  WebSocket ping/pong remains an independent OkHttp mechanism.
 - **Contracts/models, not complete runtime implementations:**
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
   models. The standalone control-message model has no generic codec; the client has
   a documented SDK-local session-control codec, not a vendor backend protocol.
   No acknowledgment engine is provided.
-- **Planned:** heartbeat and bounded reconnect. No vendor credential service is supplied.
-  Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
-  that scheduling/recovery is implemented.
+- **Planned:** vendor credential service and application-session resumption. The
+  transport heartbeat/reconnect policy does not replay audio or acknowledge delivery.
 - **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
   not separate runtime models. Old constructors/properties and JVM classes are not
   retained; see the shared contract below and ADR 0001's task-9 follow-up.

@@ -21,7 +21,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class OkHttpFrameIoTest {
-    private val config = WebSocketConfig("ws://localhost/session", useSSL = false)
+    private val config = WebSocketConfig("ws://localhost/session", useSSL = false, maxReconnectAttempts = 0)
     private val frame = ProtocolFrame(FrameType.AUDIO_DATA, UInt.MAX_VALUE, Long.MAX_VALUE, byteArrayOf(0, 1, -1))
 
     private class Connection : TransportConnection {

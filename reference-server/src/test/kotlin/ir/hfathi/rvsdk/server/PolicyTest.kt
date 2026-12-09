@@ -198,4 +198,20 @@ class PolicyTest {
         assertTrue(policy.shouldDisconnect)
         policy.close()
     }
+
+    @Test fun `heartbeat probes bypass the application sequence and never consume disconnect budget`() {
+        val policy = AudioPolicy(AudioOptions(disconnectAfterFrames = 2), ByteArray(2))
+        policy.receive(message(4, 100u), 0)
+        for (sequence in listOf(0u, 0u, UInt.MAX_VALUE)) {
+            val id = byteArrayOf(0, 1, 2, 3, 4, 5, 6, 7)
+            val response = policy.receive(message(3, sequence, id), 0)!!
+            assertContentEquals(id, response.payload)
+            id.fill(0)
+            assertEquals(7, response.payload.last().toInt())
+            assertFalse(policy.shouldDisconnect)
+        }
+        policy.receive(message(4, 101u), 0)
+        assertTrue(policy.shouldDisconnect)
+        policy.close()
+    }
 }
