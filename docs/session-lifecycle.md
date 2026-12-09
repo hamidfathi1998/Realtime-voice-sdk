@@ -23,9 +23,12 @@ consuming a sequence; wrong-format captured PCM is a session protocol failure.
 
 All suspend API calls serialize adapter ownership on a mutex and use the configured
 dispatcher. A second start while resources are owned fails with `IllegalStateException`.
-Repeated stop is a no-op, and successful stop permits restart. A stop currently waits
-for an in-progress start; cancelling the start coroutine cancels its handshake and
-cleans it up. More concurrent/callback recovery scenarios belong to task 22.
+Repeated stop is a no-op, and successful stop permits restart. Task 22 makes stop
+cancel the current startup job before acquiring the mutex, so a pending handshake
+does not wait for its timeout. The original start caller receives cancellation and
+cleanup completes before stop returns. Cancelling that start directly has the same
+cleanup behavior. Calls queued around each other take effect in mutex order; a
+new start that begins after a completed stop is a distinct session attempt.
 
 Resources are registered for cleanup **before** their acquisition is attempted, so
 partially failing acquisitions are stopped too. Shutdown invalidates old connection
@@ -42,8 +45,7 @@ Failed. Caller cancellation cleans up in a noncancellable context, resets to Idl
 success, and propagates the cancellation. Cleanup failure leaves Failed and retained
 ownership. An actual completed stop emits one Disconnected event; repeated idle stops
 do not. State/events follow the core hot-flow contract (no event replay, 64-event
-buffer, slow collectors may miss events). Runtime transport-loss recovery still
-belongs to task 22. No real microphone/speaker/server test is implied.
+buffer, slow collectors may miss events). No real microphone/speaker/server test is implied.
 
 Capture/network callbacks only enqueue immutable inputs; they never call another
 adapter or wait for the lifecycle mutex. The per-session worker serializes input
@@ -72,6 +74,30 @@ the interrupt or provide an injected codec/protocol with turn IDs. Repeated acti
 interrupt calls are distinct actions. Idle/pending-cleanup calls fail explicitly.
 Send/playback/codec/queue failures clean up and set Failed, with one Disconnected
 event; no successful audio event is emitted for a rejected player write.
+
+Task 22 routes connection loss and transport error callbacks into terminal session
+cleanup even after the handshake. Startup checks terminal failures after each
+acquisition, so an immediate open-then-close cannot report Listening or keep audio
+running. Authentication errors map to Authentication, malformed/checksum/codec/session
+errors to Protocol, and remaining transport failures to Network; untrusted callback
+reason/message/details are not copied into the public error message. Dependency
+exceptions retain their original cause for programmatic diagnosis; callers should
+not log raw causes containing sensitive data.
+
+Queued terminal failure takes priority over a new public send/interrupt. Old callbacks
+cannot change a later run. A fatal run emits at most one Disconnected, including
+when its failed cleanup is retried; repeated cleanup errors are suppressed only once
+by identity. Concurrent starts reject while owned; stop/interrupt and the callback
+worker serialize resource access. Cancelled player/recorder startup cleans partially
+acquired resources and emits no successful audio. Tests use virtual time and
+deterministic fakes; they do not establish native thread deadlines or hardware behavior.
+
+The audio contracts expose synchronous operation failures, not asynchronous native
+worker-error callbacks. The client handles exceptions/results from start/stop/write
+and queued PCM processing; it cannot observe a recorder/player worker failure that
+its adapter does not report. Native Android adapter `lastError` remains separately
+inspectable. Recovery is an explicit fresh start after release; automatic transport
+reconnect and heartbeat remain later tasks.
 
 Run `./gradlew :sdk-client:testDebugUnitTest :sdk-client:sessionCoverage
 :sdk-client:assembleDebug --console=plain` (as one shell command). The coverage gate

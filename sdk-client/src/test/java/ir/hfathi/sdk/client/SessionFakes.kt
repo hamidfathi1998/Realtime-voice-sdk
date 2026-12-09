@@ -66,6 +66,7 @@ internal class FakeTransport(private val calls: Calls) : TransportManager {
 internal class FakeRecorder(private val calls: Calls) : AudioRecorder {
     var listener: AudioFrameListener? = null
     var startAction: () -> Unit = {}
+    var listenerAction: () -> Unit = {}
     override fun start(): Result<Unit> {
         startAction()
         return calls.invoke("record.start")
@@ -77,6 +78,7 @@ internal class FakeRecorder(private val calls: Calls) : AudioRecorder {
     override fun setAudioListener(listener: AudioFrameListener?) {
         calls.invoke(if (listener == null) "record.removeListener" else "record.addListener").getOrThrow()
         this.listener = listener
+        if (listener != null) listenerAction()
     }
     override fun getMetrics() = RecordingMetrics(0, 0, 0f, 0f, 0)
 }

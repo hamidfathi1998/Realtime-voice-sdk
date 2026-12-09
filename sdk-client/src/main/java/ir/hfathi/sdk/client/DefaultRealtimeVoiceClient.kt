@@ -22,12 +22,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -64,6 +66,7 @@ class DefaultRealtimeVoiceClient(
     override val events: SharedFlow<ClientEvent> = machine.events
     private val lifecycle = Mutex()
     private var current: Session? = null
+    @Volatile private var startup: Job? = null
 
     override suspend fun startSession(): Unit = withContext(dispatcher) {
         lifecycle.withLock {
@@ -71,6 +74,7 @@ class DefaultRealtimeVoiceClient(
             val run = Session()
             current = run
             machine.transitionTo(SessionState.Connecting)
+            startup = currentCoroutineContext().job
             var startingAudio = false
             try {
                 run.acquire({ transport.removeMessageListener(run) }) {
@@ -84,14 +88,15 @@ class DefaultRealtimeVoiceClient(
                     true
                 }
                 if (opened == null) throw VoiceError.Network("Session connection timed out")
-                currentCoroutineContext().ensureActive()
+                checkStartup(run)
                 machine.transitionTo(SessionState.Connected)
                 startingAudio = true
                 run.acquire({ player.stop().getOrThrow() }) { player.start().getOrThrow() }
-                currentCoroutineContext().ensureActive()
+                checkStartup(run)
                 run.acquire({ recorder.setAudioListener(null) }) { recorder.setAudioListener(run) }
+                checkStartup(run)
                 run.acquire({ recorder.stop().getOrThrow() }) { recorder.start().getOrThrow() }
-                currentCoroutineContext().ensureActive()
+                checkStartup(run)
                 machine.transitionTo(SessionState.Listening)
                 startRouting(run)
             } catch (cancelled: CancellationException) {
@@ -114,27 +119,37 @@ class DefaultRealtimeVoiceClient(
                 if (cleanup != null && cleanup !== error) error.addSuppressed(cleanup)
                 machine.fail(error)
                 throw error
+            } finally {
+                startup = null
             }
         }
     }
 
-    override suspend fun stopSession(): Unit = withContext(dispatcher) {
-        lifecycle.withLock {
-            withContext(NonCancellable) {
-                val run = current
-                if (run == null) {
+    private suspend fun checkStartup(run: Session) {
+        currentCoroutineContext().ensureActive()
+        if (run.terminal.isCompleted) throw run.terminal.await()
+    }
+
+    override suspend fun stopSession() {
+        startup?.cancel(CancellationException("Session stopped during startup"))
+        withContext(dispatcher) {
+            lifecycle.withLock {
+                withContext(NonCancellable) {
+                    val run = current
+                    if (run == null) {
+                        machine.reset()
+                        return@withContext
+                    }
+                    machine.transitionTo(SessionState.Disconnecting)
+                    val failure = release(run)
+                    if (failure != null) {
+                        val error = VoiceError.Unknown("Session cleanup failed", failure)
+                        machine.fail(error)
+                        throw error
+                    }
                     machine.reset()
-                    return@withContext
+                    emitDisconnected(run)
                 }
-                machine.transitionTo(SessionState.Disconnecting)
-                val failure = release(run)
-                if (failure != null) {
-                    val error = VoiceError.Unknown("Session cleanup failed", failure)
-                    machine.fail(error)
-                    throw error
-                }
-                machine.reset()
-                machine.emitEvent(ClientEvent.Disconnected)
             }
         }
     }
@@ -174,9 +189,14 @@ class DefaultRealtimeVoiceClient(
         }
     }
 
-    private fun activeSession(): Session {
+    private suspend fun activeSession(): Session {
         val run = checkNotNull(current) { "Session is not active" }
         check(run.active) { "Session cleanup is still pending" }
+        if (run.terminal.isCompleted) {
+            val error = run.terminal.await()
+            failRun(run, error)
+            throw error
+        }
         return run
     }
 
@@ -252,7 +272,14 @@ class DefaultRealtimeVoiceClient(
         val cleanup = release(run)
         if (cleanup != null && cleanup !== error) error.addSuppressed(cleanup)
         machine.fail(error)
-        machine.emitEvent(ClientEvent.Disconnected)
+        emitDisconnected(run)
+    }
+
+    private fun emitDisconnected(run: Session) {
+        if (!run.disconnected) {
+            run.disconnected = true
+            machine.emitEvent(ClientEvent.Disconnected)
+        }
     }
 
     private fun release(run: Session): Exception? {
@@ -274,6 +301,7 @@ class DefaultRealtimeVoiceClient(
         val sequences = SequenceManager()
         val audioEpoch = AtomicLong()
         var userSpeaking = false
+        var disconnected = false
         val releases = ArrayDeque<() -> Unit>()
         @Volatile var active = true
             private set
@@ -297,7 +325,7 @@ class DefaultRealtimeVoiceClient(
                 } catch (failure: Exception) {
                     retry.addLast(release)
                     if (first == null) first = failure
-                    else if (first !== failure) first.addSuppressed(failure)
+                    else if (first !== failure && first.suppressed.none { it === failure }) first.addSuppressed(failure)
                 }
             }
             releases.addAll(retry)
@@ -309,16 +337,22 @@ class DefaultRealtimeVoiceClient(
         }
 
         override fun onDisconnected(reason: String) {
-            if (active) ready.completeExceptionally(VoiceError.Network("Session connection closed"))
+            if (!active) return
+            val failure = VoiceError.Network("Session connection closed")
+            ready.completeExceptionally(failure)
+            terminate(failure)
         }
 
         override fun onError(error: ErrorFrame) {
             if (!active) return
             val failure = when (error.errorCode) {
                 ErrorCode.AUTHENTICATION_FAILED -> VoiceError.Authentication("Session authentication failed")
+                ErrorCode.INVALID_FRAME, ErrorCode.CHECKSUM_MISMATCH,
+                ErrorCode.UNSUPPORTED_CODEC, ErrorCode.SESSION_NOT_FOUND -> VoiceError.Protocol("Session protocol failed")
                 else -> VoiceError.Network("Session connection failed")
             }
             ready.completeExceptionally(failure)
+            terminate(failure)
         }
 
         override fun onAudioFrame(frame: AudioFrame) = offer(Input.Captured(frame))

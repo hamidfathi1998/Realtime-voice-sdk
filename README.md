@@ -22,7 +22,7 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 21 on top of the ordered task-6 through task-20 patch chain. Patch
+This describes task 22 on top of the ordered task-6 through task-21 patch chain. Patch
 readiness alone does not mean changes have been integrated or released. Apply
 prerequisite patches in order before this incremental change.
 
@@ -45,13 +45,13 @@ prerequisite patches in order before this incremental change.
   volume/mute plus opt-in native effect ownership. Task 20 adds session lifecycle composition.
   Task 21 adds bounded duplex PCM routing, sequence ownership, transcript/speech events
   and playback interruption using an explicit, injectable session codec.
+  Task 22 adds startup cancellation, runtime transport-loss cleanup and concurrent-call recovery.
 - **Contracts/models, not complete runtime implementations:**
   `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
   models. The standalone control-message model has no generic codec; the client has
   a documented SDK-local session-control codec, not a vendor backend protocol.
   No acknowledgment engine is provided.
-- **Planned:** runtime-loss/concurrent-session hardening, token/refresh handling,
-  heartbeat and bounded reconnect.
+- **Planned:** token/refresh handling, heartbeat and bounded reconnect.
   Reconnect-related configuration fields and a `HEARTBEAT` frame type do not imply
   that scheduling/recovery is implemented.
 - **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
