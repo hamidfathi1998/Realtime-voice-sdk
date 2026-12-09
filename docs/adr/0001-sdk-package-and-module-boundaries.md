@@ -126,3 +126,12 @@ their public types. This supplies the orchestration boundary anticipated above:
 core remains Kotlin/JVM-only and audio/transport remain siblings. No existing package
 or sample application ID is renamed. The sample does not consume this module yet.
 See [session lifecycle](../session-lifecycle.md) for the incremental runtime contract.
+
+## Task-23 follow-up: platform-neutral security policy
+
+`:sdk-security` adds `ir.hfathi.sdk.security` with token/refresh contracts, in-memory
+expiry policy and safe diagnostic projections. It depends on coroutines, not core
+or Android. Transport exposes it for its optional credential config and client for
+its provider injection. Core stays independent; audio and transport remain siblings.
+The host supplies a trusted credential source; no vendor token service or persistent
+secret store is introduced. See [security contracts](../security-contracts.md).

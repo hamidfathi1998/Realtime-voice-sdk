@@ -10,6 +10,8 @@ The host still requests recording permission and chooses compatible audio settin
 that explicit PCM16 format. The client validates outgoing PCM and does not silently
 resample or mix channels. An injectable `SessionCodec` controls the backend-specific
 message mapping; see [session wire format](session-wire-format.md) for the SDK-local default.
+Token/refresh injection and safe diagnostic output are described in
+[security contracts](security-contracts.md).
 
 Task 20 introduced lifecycle, without a session wire handshake or invented server
 acknowledgment. `startSession` registers a listener, requests the WebSocket connection,

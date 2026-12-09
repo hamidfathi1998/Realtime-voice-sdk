@@ -3,6 +3,8 @@ package ir.hfathi.sdk.transport
 import ir.hfathi.sdk.protocol.ErrorCode
 import ir.hfathi.sdk.protocol.ErrorFrame
 import ir.hfathi.sdk.protocol.ProtocolFrame
+import ir.hfathi.sdk.security.AccessToken
+import ir.hfathi.sdk.security.Redaction
 import okhttp3.Request
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -76,6 +78,32 @@ class OkHttpTransportManagerTest {
         val factory = Factory()
         val manager = OkHttpTransportManager(factory)
         val probe = Probe().also { manager.addMessageListener(it) }
+    }
+
+    @Test
+    fun `bearer token reaches only the explicitly configured request and config diagnostics redact it`() {
+        val f = Fixture()
+        val secret = "Synthetic.transport-token"
+        val secured = WebSocketConfig("wss://localhost/session?synthetic=query", accessToken = AccessToken(secret, 1000))
+        assertTrue(f.manager.connect(secured).isSuccess)
+        assertEquals("Bearer $secret", f.factory.requests.single().header("Authorization"))
+        assertFalse(secured.toString().contains(secret))
+        assertFalse(secured.toString().contains("synthetic=query"))
+        assertTrue(secured.toString().contains(Redaction.REDACTED))
+        f.manager.disconnect()
+        assertTrue(f.manager.connect(secured.copy(accessToken = null)).isSuccess)
+        assertEquals(null, f.factory.requests.last().header("Authorization"))
+        f.manager.disconnect()
+    }
+
+    @Test
+    fun `TLS remains default and insecure test transport requires explicit opt out`() {
+        val f = Fixture()
+        val local = WebSocketConfig("ws://localhost/session", accessToken = AccessToken("Synthetic.local", 1000))
+        assertIs<IllegalArgumentException>(f.manager.connect(local).exceptionOrNull())
+        assertTrue(f.factory.requests.isEmpty())
+        assertTrue(f.manager.connect(local.copy(useSSL = false)).isSuccess)
+        f.manager.disconnect()
     }
 
     @Test

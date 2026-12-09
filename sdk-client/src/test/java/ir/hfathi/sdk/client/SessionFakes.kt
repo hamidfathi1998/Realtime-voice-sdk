@@ -29,8 +29,10 @@ internal class FakeTransport(private val calls: Calls) : TransportManager {
     val listeners = mutableListOf<TransportListener>()
     var open: (TransportListener) -> Unit = { it.onConnected() }
     val sent = mutableListOf<ProtocolFrame>()
+    val configs = mutableListOf<WebSocketConfig>()
     var connected = false
     override fun connect(config: WebSocketConfig): Result<Unit> {
+        configs += config
         val result = calls.invoke("connect")
         if (result.isSuccess) {
             connected = true

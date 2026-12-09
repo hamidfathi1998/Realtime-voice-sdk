@@ -1,6 +1,12 @@
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 plugins {
     alias(libs.plugins.android.library)
+    jacoco
 }
+
+jacoco { toolVersion = "0.8.13" }
 
 android {
     namespace = "ir.hfathi.sdk.transport"
@@ -18,6 +24,7 @@ android {
     }
 
     buildTypes {
+        debug { enableUnitTestCoverage = true }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -47,6 +54,47 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     api(project(":sdk-core"))
+    api(project(":sdk-security"))
+}
+
+// Changed authentication boundary plus the complete existing OkHttp lifecycle/frame-I/O classes.
+val securityBoundaryClasses = fileTree(layout.buildDirectory.dir(
+    "intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+)) {
+    include("ir/hfathi/sdk/transport/OkHttp*.class")
+    include("ir/hfathi/sdk/transport/WebSocketConfig*.class")
+}
+val transportCoverageData = layout.buildDirectory.file(
+    "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
+)
+val securityBoundaryCoverageReport = tasks.register<JacocoReport>("securityBoundaryCoverageReport") {
+    dependsOn("testDebugUnitTest")
+    doFirst {
+        check(transportCoverageData.get().asFile.isFile) { "Missing transport coverage data" }
+        check(securityBoundaryClasses.files.isNotEmpty()) { "Empty transport security scope" }
+    }
+    executionData(transportCoverageData)
+    sourceDirectories.from(file("src/main/java"))
+    classDirectories.from(securityBoundaryClasses)
+    reports {
+        xml.required = true
+        html.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/security-boundary-coverage/report.xml")
+        html.outputLocation = layout.buildDirectory.dir("reports/security-boundary-coverage/html")
+    }
+}
+tasks.register<JacocoCoverageVerification>("securityBoundaryCoverage") {
+    dependsOn(securityBoundaryCoverageReport)
+    executionData(transportCoverageData)
+    classDirectories.from(securityBoundaryClasses)
+    violationRules {
+        rule {
+            listOf("LINE", "BRANCH").forEach { kind ->
+                limit { counter = kind; value = "MISSEDCOUNT"; maximum = "0".toBigDecimal() }
+                limit { counter = kind; value = "TOTALCOUNT"; minimum = "1".toBigDecimal() }
+            }
+        }
+    }
 }
 
 tasks.withType<Test> {
