@@ -1,3 +1,26 @@
 <resources>
     <string name="app_name">Realtime-voice-sdk</string>
+    <string name="sample_title">Realtime Voice</string>
+    <string name="sample_intro">Enter your compatible voice server address, allow microphone access, then start a session. This sample includes no server or sign-in service.</string>
+    <string name="endpoint_label">Server address (wss://…)</string>
+    <string name="invalid_endpoint">Use a wss:// address with a host and valid port, without credentials, a query or fragment.</string>
+    <string name="audio_format">Audio: 16 kHz · mono · PCM16. Your server must support this format and the SDK session protocol.</string>
+    <string name="microphone_allowed">Microphone access allowed</string>
+    <string name="microphone_required">Microphone access is required. If requests are blocked, enable access in app settings.</string>
+    <string name="allow_microphone">Allow microphone</string>
+    <string name="app_settings">Open app settings</string>
+    <string name="start_session">Start session</string>
+    <string name="stop_session">Stop session</string>
+    <string name="interrupt_session">Interrupt playback</string>
+    <string name="status_idle">Not connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected · starting audio…</string>
+    <string name="status_listening">Listening</string>
+    <string name="status_speaking">Playing server audio</string>
+    <string name="status_disconnecting">Stopping…</string>
+    <string name="status_failed">Session failed. Stop before retrying.</string>
+    <string name="error_prepare">Could not prepare a session. Check the address and device audio support.</string>
+    <string name="error_start">Could not start the session. Check your server and microphone access, then stop before retrying.</string>
+    <string name="error_stop">Could not release all session resources. Try Stop again.</string>
+    <string name="error_interrupt">Could not interrupt the session. Stop before trying again.</string>
 </resources>
