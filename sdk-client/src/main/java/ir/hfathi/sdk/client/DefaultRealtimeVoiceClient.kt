@@ -14,6 +14,9 @@ import ir.hfathi.sdk.protocol.ErrorFrame
 import ir.hfathi.sdk.protocol.ProtocolFrame
 import ir.hfathi.sdk.protocol.SequenceManager
 import ir.hfathi.sdk.protocol.toProtocolFrame
+import ir.hfathi.sdk.security.TokenException
+import ir.hfathi.sdk.security.TokenPolicy
+import ir.hfathi.sdk.security.TokenProvider
 import ir.hfathi.sdk.transport.TransportListener
 import ir.hfathi.sdk.transport.TransportManager
 import ir.hfathi.sdk.transport.WebSocketConfig
@@ -54,7 +57,9 @@ class DefaultRealtimeVoiceClient(
     private val format: SessionAudioFormat = SessionAudioFormat(),
     private val codec: SessionCodec = BinarySessionCodec(format),
     private val nanoTime: () -> Long = System::nanoTime,
-    private val callbackCapacity: Int = 32
+    private val callbackCapacity: Int = 32,
+    tokenProvider: TokenProvider? = null,
+    tokenEpochTimeMs: () -> Long = System::currentTimeMillis
 ) : RealtimeVoiceClient {
     init {
         require(config.connectionTimeoutMs > 0) { "Connection timeout must be positive" }
@@ -67,6 +72,7 @@ class DefaultRealtimeVoiceClient(
     private val lifecycle = Mutex()
     private var current: Session? = null
     @Volatile private var startup: Job? = null
+    private val tokens = tokenProvider?.let { TokenPolicy(it, tokenEpochTimeMs) }
 
     override suspend fun startSession(): Unit = withContext(dispatcher) {
         lifecycle.withLock {
@@ -77,11 +83,21 @@ class DefaultRealtimeVoiceClient(
             startup = currentCoroutineContext().job
             var startingAudio = false
             try {
+                val connectionConfig = try {
+                    val policy = tokens
+                    if (policy == null) config else {
+                        val token = policy.validToken()
+                        config.copy(accessToken = token)
+                    }
+                } catch (failure: TokenException) {
+                    throw VoiceError.Authentication("Session token acquisition failed", failure)
+                }
+                checkStartup(run)
                 run.acquire({ transport.removeMessageListener(run) }) {
                     transport.addMessageListener(run)
                 }
                 run.acquire({ transport.disconnect().getOrThrow() }) {
-                    transport.connect(config).getOrThrow()
+                    transport.connect(connectionConfig).getOrThrow()
                 }
                 val opened = withTimeoutOrNull(config.connectionTimeoutMs) {
                     run.ready.await()
@@ -345,6 +361,7 @@ class DefaultRealtimeVoiceClient(
 
         override fun onError(error: ErrorFrame) {
             if (!active) return
+            if (error.errorCode == ErrorCode.AUTHENTICATION_FAILED) tokens?.rejected()
             val failure = when (error.errorCode) {
                 ErrorCode.AUTHENTICATION_FAILED -> VoiceError.Authentication("Session authentication failed")
                 ErrorCode.INVALID_FRAME, ErrorCode.CHECKSUM_MISMATCH,

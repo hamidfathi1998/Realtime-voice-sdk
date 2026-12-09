@@ -1,5 +1,8 @@
 package ir.hfathi.sdk.transport
 
+import ir.hfathi.sdk.security.AccessToken
+import ir.hfathi.sdk.security.Redaction
+
 data class WebSocketConfig(
     val url: String,
     val useSSL: Boolean = true,
@@ -8,5 +11,9 @@ data class WebSocketConfig(
     val writeTimeoutMs: Long = 30000,
     val maxReconnectAttempts: Int = 5,
     val initialBackoffMs: Long = 1000,
-    val maxBackoffMs: Long = 32000
-)
+    val maxBackoffMs: Long = 32000,
+    val accessToken: AccessToken? = null
+) {
+    // URLs can contain credentials, query tokens or user identifiers.
+    override fun toString(): String = "WebSocketConfig(url=${Redaction.REDACTED}, useSSL=$useSSL, accessToken=$accessToken)"
+}

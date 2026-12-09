@@ -25,6 +25,7 @@ dependencies {
     api(project(":sdk-core"))
     api(project(":sdk-audio"))
     api(project(":sdk-transport"))
+    api(project(":sdk-security"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)

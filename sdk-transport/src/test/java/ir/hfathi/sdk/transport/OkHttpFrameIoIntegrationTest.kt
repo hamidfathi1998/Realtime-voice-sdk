@@ -4,6 +4,7 @@ import ir.hfathi.sdk.protocol.ErrorCode
 import ir.hfathi.sdk.protocol.ErrorFrame
 import ir.hfathi.sdk.protocol.FrameType
 import ir.hfathi.sdk.protocol.ProtocolFrame
+import ir.hfathi.sdk.security.AccessToken
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -80,6 +81,19 @@ class OkHttpFrameIoIntegrationTest {
         )).isSuccess)
         assertEquals("connected", probe.next())
         return assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `local upgrade receives the injected synthetic bearer header`() {
+        val probe = Probe()
+        transport.addMessageListener(probe)
+        val config = WebSocketConfig(server.url("/authenticated").toString().replaceFirst("http://", "ws://"),
+            useSSL = false, accessToken = AccessToken("Synthetic.mockwebserver", 1000))
+        assertTrue(transport.connect(config).isSuccess)
+        assertEquals("connected", probe.next())
+        val request = assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("Bearer Synthetic.mockwebserver", request.getHeader("Authorization"))
+        assertEquals("/authenticated", request.path)
     }
 
     @Test

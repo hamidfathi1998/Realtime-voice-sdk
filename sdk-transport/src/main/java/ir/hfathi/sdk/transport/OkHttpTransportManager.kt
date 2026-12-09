@@ -201,7 +201,9 @@ class OkHttpTransportManager internal constructor(
         require(config.connectionTimeoutMs in 1L..Int.MAX_VALUE.toLong()) { "Invalid connection timeout" }
         require(config.readTimeoutMs in 1L..Int.MAX_VALUE.toLong()) { "Invalid read timeout" }
         require(config.writeTimeoutMs in 1L..Int.MAX_VALUE.toLong()) { "Invalid write timeout" }
-        return Request.Builder().url(config.url).build()
+        val request = Request.Builder().url(config.url)
+        config.accessToken?.let { request.header("Authorization", it.authorizationHeader()) }
+        return request.build()
     }
 
     private fun connectionError(error: Throwable, statusCode: Int?): ErrorFrame {
