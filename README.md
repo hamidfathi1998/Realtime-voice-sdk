@@ -1,5 +1,8 @@
 # Realtime Voice SDK
 
+<p align="left">
+ <a><img src="docs/Android_voice_SDK_architecture_d…_e6c5eb1c.jpg"></a>
+</p>
 Kotlin/Android SDK under development. The canonical library package root is
 `ir.hfathi.sdk`; this is not yet a complete, production-wired voice client.
 See [ADR 0001: SDK packages and module boundaries](docs/adr/0001-sdk-package-and-module-boundaries.md)
