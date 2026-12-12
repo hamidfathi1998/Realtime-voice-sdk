@@ -10,6 +10,8 @@ jobs:
   build-and-test:
     name: Build & Run Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -21,17 +23,73 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36.1 build-tools;36.1.0"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Core Unit Tests
-        run: ./gradlew :sdk-core:test --stacktrace
+      # The reference server is an independent JVM build. Its pinned Kotlin,
+      # Ktor/Netty and JaCoCo versions live in reference-server/build.gradle.kts;
+      # this gate deliberately uses the root wrapper without importing those
+      # dependencies into the Android build.
+      - name: Build and verify reference server
+        run: ./gradlew -p reference-server check installDist --rerun-tasks --console=plain --max-workers=2
 
-      - name: Build Android Library Modules
-        run: ./gradlew :sdk-audio:assembleDebug :sdk-transport:assembleDebug --stacktrace
+      # Every named coverage task fails unless its non-framework production
+      # scope has nonzero and complete LINE and BRANCH coverage. The source
+      # scopes and intentional generated/framework exclusions are documented in
+      # docs/ci.md.
+      - name: Run Android tests, coverage and builds
+        run: |
+          ./gradlew \
+            :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverHtmlReport :sdk-core:koverVerify \
+            :sdk-security:test :sdk-security:securityCoverage \
+            :sdk-audio:testDebugUnitTest \
+            :sdk-audio:recordingConfigCoverage \
+            :sdk-audio:recorderLifecycleCoverage \
+            :sdk-audio:deviceDiscoveryCoverage \
+            :sdk-audio:playbackConfigCoverage \
+            :sdk-audio:playerLifecycleCoverage \
+            :sdk-audio:playbackMetricsCoverage \
+            :sdk-audio:resamplingCoverage \
+            :sdk-audio:audioControlsCoverage \
+            :sdk-client:testDebugUnitTest :sdk-client:sessionCoverage \
+            :sdk-transport:testDebugUnitTest \
+            :sdk-transport:reconnectCoverage \
+            :sdk-transport:securityBoundaryCoverage \
+            :sample:testDebugUnitTest :sample:samplePolicyCoverage \
+            :sample:lintDebug \
+            :sdk-audio:assembleDebug \
+            :sdk-transport:assembleDebug \
+            :sample:assembleDebug \
+            :sdk-audio:compileDebugAndroidTestKotlin \
+            :sdk-transport:compileDebugAndroidTestKotlin \
+            :sample:compileDebugAndroidTestKotlin \
+            --rerun-tasks --console=plain --max-workers=2
 
-      - name: Build Sample App
-        run: ./gradlew :sample:assembleDebug --stacktrace
+      - name: Generate local TLS material
+        run: sh reference-server/scripts/setup-local-tls.sh
+
+      # These checks start the real local Netty TLS engine and use the SDK's
+      # OkHttp client. They exchange deterministic PCM only; no public service,
+      # microphone, speaker-quality or physical-device claim is made.
+      - name: Run real-engine WSS smoke checks
+        run: |
+          python3 sample/scripts/check-reference-events.py
+          python3 sdk-transport/scripts/check-reference-reconnect.py
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rvsdk-ci-reports
+          if-no-files-found: warn
+          path: |
+            **/build/reports/**
+            **/build/test-results/**

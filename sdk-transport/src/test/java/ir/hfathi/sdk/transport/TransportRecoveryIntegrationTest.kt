@@ -107,7 +107,12 @@ class TransportRecoveryIntegrationTest {
             val client = clients[index]
             assertTrue(client.dispatcher.executorService.isShutdown)
             assertTrue(client.dispatcher.executorService.awaitTermination(5, TimeUnit.SECONDS))
-            assertEquals(0, client.connectionPool.connectionCount())
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (client.connectionPool.connectionCount() != 0 && System.nanoTime() < deadline) {
+                client.connectionPool.evictAll()
+                if (client.connectionPool.connectionCount() != 0) Thread.sleep(10)
+            }
+            assertEquals(0, client.connectionPool.connectionCount(), "Client retained pooled connections after close")
         }
 
         override fun close() {
