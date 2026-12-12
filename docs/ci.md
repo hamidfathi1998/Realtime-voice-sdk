@@ -2,7 +2,11 @@
 
 The GitHub Actions workflow in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 is the reproducible headless gate for the Android SDK and the local Kotlin reference
-server. It runs on Ubuntu with Temurin JDK 17 and the checked-in Gradle 9.2.1 wrapper.
+server. It runs on Ubuntu with Temurin JDK 17 as the launcher and the checked-in
+Gradle 9.2.1 wrapper. The Android root build's `gradle/gradle-daemon-jvm.properties`
+requests a Java 21 daemon; configured toolchain provisioning resolves that separately.
+JVM library/server toolchains and Android Java source/target levels remain 17. The
+independent server/consumer builds do not inherit the root daemon criteria file.
 It does not run an Android instrumentation test: compiling instrumentation sources is
 the strongest result available when no emulator or physical device is provisioned.
 It also does not measure microphone, speaker, acoustic quality, route behavior or
@@ -10,8 +14,9 @@ latency. The separate local WSS smoke commands exchange deterministic in-memory 
 
 ## Commands
 
-Run the same gates locally from the repository root with JDK 17 and a configured
-Android SDK:
+Run the same gates locally from the repository root with `JAVA_HOME` pointing to
+JDK 17, Android SDK platform 36.1/build-tools 36.1.0 and the requested Java 21 daemon
+available or provisionable. See [tooling baseline](release-notes.md#tooling-baseline).
 
 ```sh
 ./gradlew -p reference-server check installDist \

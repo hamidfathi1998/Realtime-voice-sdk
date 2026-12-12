@@ -1,18 +1,21 @@
 # Android sample: session controls, events and transcripts
 
-Task 24 replaces the scaffold screen with controls wired to the native recorder,
-player, WebSocket transport and `DefaultRealtimeVoiceClient`. Apply patches 15–23
-in order before this incremental patch when starting from the task-14 commit.
-Patch readiness is separate from integration or release.
+The checked-in sample is wired to the native recorder, player, WebSocket transport
+and `DefaultRealtimeVoiceClient`. It demonstrates host permission/lifecycle policy
+and bounded event/transcript display. For integrating a separate app, use
+[SDK usage](sdk-usage.md) and the [implementation specification](specification.md).
 
 ## Run
 
-Use JDK 17, the Android SDK required by the root build, and an Android device or
-emulator running API 26 or newer:
+Use the checked-in wrapper, Android SDK platform 36.1/build-tools 36.1.0 and an Android
+device or emulator running API 26+. The Android Gradle daemon requests Java 21 while
+source/target compatibility remains Java 17; see [tooling](release-notes.md#tooling-baseline).
+For the reference server, complete [debug CA and USB setup](local-server.md) first.
 
 ```sh
-./gradlew :sample:installDebug
-adb shell am start -n ir.hfathi.realtime_voice_sdk/.MainActivity
+./gradlew :sample:assembleDebug
+adb -s <device-id> install -r sample/build/outputs/apk/debug/sample-debug.apk
+adb -s <device-id> shell am start -n ir.hfathi.realtime_voice_sdk/.MainActivity
 ```
 
 Enter a `wss://` address for your compatible server, allow microphone access, then
@@ -57,7 +60,7 @@ or speaker format produces a startup error.
 
 For local WSS audio checks, use the [Kotlin reference server](local-server.md).
 
-## Events and transcripts (task 26)
+## Events and transcripts
 
 The screen displays SDK event, received audio-chunk/PCM-byte, Interrupt and
 disconnect counts. These count SDK deliveries, not speaker output, underruns,
@@ -81,13 +84,20 @@ Process death clears all of it. No second recorder or microphone capture is adde
 Runtime errors use the SDK taxonomy to show fixed network/TLS/USB, authentication,
 audio/permission, protocol/PCM or generic recovery instructions. Raw exception
 messages, credentials and server responses are never interpolated. Stop before
-retrying; automatic reconnect remains task 27.
+retrying. The standalone transport can reconnect with bounded backoff, but the composed
+session treats transport failure as terminal and stops its owned resources. The sample
+requires Stop/Start; it does not resume microphone/session state automatically.
 
 ## Verification scope
 
 ```sh
 ./gradlew :sample:testDebugUnitTest :sample:samplePolicyCoverage \
   :sample:compileDebugAndroidTestKotlin :sample:assembleDebug
+```
+
+Only with a device/emulator connected, execute the instrumentation smoke test:
+
+```sh
 ./gradlew :sample:connectedDebugAndroidTest
 ```
 

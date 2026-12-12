@@ -13,11 +13,11 @@ message mapping; see [session wire format](session-wire-format.md) for the SDK-l
 Token/refresh injection and safe diagnostic output are described in
 [security contracts](security-contracts.md).
 
-Task 20 introduced lifecycle, without a session wire handshake or invented server
-acknowledgment. `startSession` registers a listener, requests the WebSocket connection,
+There is no session wire handshake or invented server acknowledgment. `startSession`
+registers a listener, requests the WebSocket connection,
 awaits `onConnected` within `connectionTimeoutMs`, starts the player, then starts the
 recorder. States progress Idle/Failed → Connecting → Connected → Listening. Here
-Listening means the local capture resource is running. Task 21 registers its sole
+Listening means the local capture resource is running. The client registers its sole
 recording listener before capture starts and routes captured PCM and `sendAudio`
 through the same per-session `SequenceManager`. Successful sends mean local transport
 queue acceptance. Wrong-format public PCM fails without changing session state or
@@ -25,8 +25,8 @@ consuming a sequence; wrong-format captured PCM is a session protocol failure.
 
 All suspend API calls serialize adapter ownership on a mutex and use the configured
 dispatcher. A second start while resources are owned fails with `IllegalStateException`.
-Repeated stop is a no-op, and successful stop permits restart. Task 22 makes stop
-cancel the current startup job before acquiring the mutex, so a pending handshake
+Repeated stop is a no-op, and successful stop permits restart. Stop cancels the
+current startup job before acquiring the mutex, so a pending handshake
 does not wait for its timeout. The original start caller receives cancellation and
 cleanup completes before stop returns. Cancelling that start directly has the same
 cleanup behavior. Calls queued around each other take effect in mutex order; a
@@ -77,7 +77,7 @@ interrupt calls are distinct actions. Idle/pending-cleanup calls fail explicitly
 Send/playback/codec/queue failures clean up and set Failed, with one Disconnected
 event; no successful audio event is emitted for a rejected player write.
 
-Task 22 routes connection loss and transport error callbacks into terminal session
+The client routes connection loss and transport error callbacks into terminal session
 cleanup even after the handshake. Startup checks terminal failures after each
 acquisition, so an immediate open-then-close cannot report Listening or keep audio
 running. Authentication errors map to Authentication, malformed/checksum/codec/session
@@ -102,8 +102,17 @@ inspectable. Transport reconnect and heartbeat are owned by `OkHttpTransportMana
 the session client does not replay captured audio or resume a previous application
 session automatically.
 
-Run `./gradlew :sdk-client:testDebugUnitTest :sdk-client:sessionCoverage
-:sdk-client:assembleDebug --console=plain` (as one shell command). The coverage gate
+At final owner disposal, call `stopSession()` successfully before closing the concrete
+`OkHttpTransportManager` to shut its scheduler permanently. The core client interface
+has no `close()` method. Keep ownership if cleanup fails so Stop can be retried.
+See the [composition example](sdk-usage.md#compose-compatible-adapters).
+
+```sh
+./gradlew :sdk-client:testDebugUnitTest :sdk-client:sessionCoverage \
+  :sdk-client:assembleDebug --console=plain
+```
+
+The coverage gate
 requires nonempty 100% lines and branches for every executable class under
 `ir/hfathi/sdk/client`, including nested coroutine classes, with no client exclusions.
 Reports: `sdk-client/build/reports/session-coverage/`. Existing module checks remain

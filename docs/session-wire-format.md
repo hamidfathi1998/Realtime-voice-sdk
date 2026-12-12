@@ -5,7 +5,8 @@ an external voice service. Inject `SessionCodec` for a peer that uses another co
 format. The existing `ControlMessage`/`ControlMessageType` models are separate and
 are not encoded by this codec. No new wire frame type or handshake is invented.
 
-The existing 21-byte little-endian `ProtocolFrame` header and CRC32 are unchanged.
+The [implemented envelope specification](specification.md#binary-envelope-and-controls)
+defines the 21-byte little-endian `ProtocolFrame` header and payload CRC32.
 `AUDIO_DATA` carries canonical signed little-endian interleaved PCM16. Rate/channels
 are agreed out of band through `SessionAudioFormat`, default 16,000 Hz mono. PCM
 timestamps retain monotonic nanoseconds; sequence numbers belong to the session.
@@ -25,7 +26,8 @@ Transcript total payload length is 3..16,384 bytes (at most 16,381 text bytes); 
 text is valid. Invalid UTF-8, version/kind/flags, extra control bodies, malformed PCM,
 checksum or length violations fail explicitly. Binary `ERROR` maps to a sanitized
 protocol failure without interpreting an undocumented error body. `HEARTBEAT` and
-`ACK` are ignored here; no acknowledgment or heartbeat engine is implied.
+`ACK` are ignored by this session codec. The transport implements its separate
+SDK heartbeat engine; no acknowledgment engine is provided.
 
 All incoming envelopes share one sequence stream, including ignored ACK/heartbeat
 controls. First sequence is arbitrary; duplicates, stale and ambiguous half-range

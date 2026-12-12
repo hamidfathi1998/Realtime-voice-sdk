@@ -6,6 +6,8 @@ and `Redaction`. Transport exposes it because `WebSocketConfig.accessToken` is a
 public optional value; the client exposes it for its injectable token provider.
 Core remains independent of these modules. There is no credential service,
 persistence, environment-secret lookup, sample secret, or public server integration.
+See [SDK usage](sdk-usage.md#inject-application-credentials) for the host injection
+point. The local reference server issues and validates no tokens.
 
 `AccessToken` holds a bearer value in memory and an expiry in Unix epoch milliseconds.
 It accepts 1..8,192 bearer ASCII characters and a positive expiry; it rejects CR/LF,
@@ -26,15 +28,18 @@ acquisition. Provider exceptions become sanitized `TokenException` with original
 causes retained; coroutine cancellation is propagated and releases ownership.
 
 Authentication callback failure invalidates the cached token and fails the current
-session. A **new explicit** start refreshes it; there is no hidden connection retry
-or vendor authentication exchange. Cancellation/stop while obtaining/refreshing a
+session. After cleanup, a **new explicit** start refreshes it; the composed session
+does not reconnect transparently or perform a vendor authentication exchange.
+Standalone transport retries reuse the configured token without provider refresh.
+Cancellation/stop while obtaining/refreshing a
 token opens no audio/socket resources. Without a provider, the configured optional
 access token is forwarded unchanged, and the caller owns its expiry policy.
 
 Transport adds `Authorization: Bearer ...` to the upgrade request only when a token
-is supplied. TLS remains the default (`useSSL = true` rejects `ws://`). Local tests
-must explicitly set `useSSL = false`; this does not change the default or disable
-certificate validation. `WebSocketConfig.toString` redacts the entire URL and token,
+is supplied. TLS remains the default (`useSSL = true` rejects `ws://`). Only plaintext
+loopback tests set `useSSL = false`; real WSS tests retain CA and hostname validation.
+That opt-out does not change the default or disable certificate validation for WSS.
+`WebSocketConfig.toString` redacts the entire URL and token,
 since URLs can contain query credentials or user identifiers. No SDK logger emits
 headers, transcripts or raw exceptions.
 

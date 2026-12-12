@@ -3,17 +3,46 @@
 <p align="left">
  <a><img src="docs/Android_voice_SDK_architecture_d…_e6c5eb1c.jpg"></a>
 </p>
-Kotlin/Android SDK under development. The canonical library package root is
-`ir.hfathi.sdk`; this is not yet a complete, production-wired voice client.
-See [ADR 0001: SDK packages and module boundaries](docs/adr/0001-sdk-package-and-module-boundaries.md)
-for the compatibility decision and migration limits.
+An alpha Kotlin SDK for real-time PCM voice on Android: native capture/playback,
+coroutine-based session ownership and WebSocket transport with heartbeat/reconnect.
+A local Kotlin/Ktor server exercises fixture playback and bounded microphone echo.
+Vendor ASR/AI integration and automatic application-session resumption remain planned.
+
+Library packages use `ir.hfathi.sdk`; locally published artifacts use
+`ir.hfathi:<module>:0.1.0-alpha`. Android API 26+ is required for the Android modules.
+The Kotlin/JVM core and security modules target Java 17. This alpha has no API/ABI
+stability promise or public Maven release.
+
+## Start here
+
+- [Use the SDK](docs/sdk-usage.md): Maven Local dependency, permissions, client composition,
+  token injection, event collection and cleanup.
+- [Run the Android sample](docs/sample-app.md) with the [local server and USB/TLS setup](docs/local-server.md).
+- [Implementation specification](docs/specification.md): module ownership, PCM/wire contracts
+  and limits of delivery, recovery and metrics.
+- [Local publication](docs/local-release.md), [CI and measured coverage](docs/ci.md),
+  and [release notes, limitations and review checklist](docs/release-notes.md).
+
+For a local audio check, start from a checkout of this repository:
+
+```sh
+./gradlew -p reference-server check installDist --console=plain --max-workers=2
+sh reference-server/scripts/setup-local-tls.sh
+cd reference-server
+RVSDK_MODE=ECHO build/install/rvsdk-reference-server/bin/rvsdk-reference-server
+```
+
+Keep that server running. Follow the [device setup](docs/local-server.md#build-tls-and-usb)
+to install the generated public CA in the debug device, run `adb reverse`, install the
+sample and connect to `wss://localhost:8443/voice`. A server health check establishes
+readiness; physical microphone/speaker checks require a device.
 
 ## Packages and modules
 
 | Gradle module | Packages | Current boundary |
 | --- | --- | --- |
 | [`:sdk-core`](sdk-core/build.gradle.kts) | `ir.hfathi.sdk.core`, `ir.hfathi.sdk.core.models`, `ir.hfathi.sdk.core.statemachine` | Kotlin/JVM contracts, session models and state machine; no Android/audio/transport dependency. |
-| [`:sdk-audio`](sdk-audio/build.gradle.kts) | `ir.hfathi.sdk.audio` | Android library with audio/device contracts and models; depends on core. |
+| [`:sdk-audio`](sdk-audio/build.gradle.kts) | `ir.hfathi.sdk.audio` | Native recording/playback, device preferences, metrics, resampling and opt-in effects; depends on core. |
 | [`:sdk-transport`](sdk-transport/build.gradle.kts) | `ir.hfathi.sdk.transport`, `ir.hfathi.sdk.protocol` | Android library owning WebSocket transport and wire framing; depends on core/security, not audio. |
 | [`:sdk-client`](sdk-client/build.gradle.kts) | `ir.hfathi.sdk.client` | Android composition over core, audio, transport and security; owns lifecycle, bounded duplex PCM routing and session events. |
 | [`:sdk-security`](sdk-security/build.gradle.kts) | `ir.hfathi.sdk.security` | Kotlin/JVM token/refresh contracts, in-memory expiry policy and diagnostic redaction; no Android or adapter dependency. |
@@ -26,52 +55,21 @@ coroutines because flows are public contracts. Core remains pure Kotlin/JVM.
 
 ## Implemented versus planned
 
-This describes task 26 on top of the ordered task-6 through task-25 patch chain. Patch
-readiness alone does not mean changes have been integrated or released. Apply
-prerequisite patches in order before this incremental change.
+| Area | Implemented behavior | Boundary |
+| --- | --- | --- |
+| PCM and audio | Immutable PCM16 frames; native recorder/player workers, bounded queues, device preferences, metrics, linear resampling and opt-in native effects. | Format support and effect quality depend on the device. Resampling/effects are not automatically enabled by the session. |
+| Session | `DefaultRealtimeVoiceClient` owns startup/shutdown, duplex PCM, sequence validation, transcript/control events and Interrupt. | Uses the SDK-local codec; a different backend needs an agreed protocol. |
+| Transport | Binary CRC32 framing, TLS by default, SDK heartbeat, bounded reconnect with jitter and deterministic cleanup. | Send success is queue acceptance. No acknowledgment, replay or application-session resumption. |
+| Security | Injected token provider, in-memory expiry/refresh policy, bearer headers and safe diagnostic projections. | The host supplies a trusted credential service; the reference server issues and validates no tokens. |
+| Sample/server | Permission-aware Start/Stop/Interrupt, bounded event/transcript display, real WSS fixture/echo checks. | Fixture controls are synthetic; the server performs no ASR, VAD or AI inference. |
+| Local release | Five Maven Local artifacts with sources/API docs, verified by a separate R8 consumer. | No public repository publication, release tag or full binary-compatibility guarantee. |
 
-- **Implemented:** core session state machine and models; `ProtocolFrame` binary
-  encoding/strict decoding with CRC32; standalone `SequenceManager` ordering checks;
-  and, after tasks 6–7, `OkHttpTransportManager` connection lifecycle, binary frame
-  I/O and listener handling. See [transport behavior](docs/transport-lifecycle.md).
-  Send success means queue acceptance, not peer delivery. Sequence validation is
-  not automatically invoked by the transport. Task 9 adds one immutable PCM model
-  in core, signed PCM16 conversions and explicit PCM/wire-envelope conversion.
-  Task 10 adds validated recording settings and an injectable, low-level Android
-  `AudioRecord` adapter/factory; it does not add a capture loop or recorder engine.
-  Task 11 adds the `AndroidAudioRecorder` lifecycle and bounded capture worker.
-  Task 12 adds canonical PCM-frame delivery, listener removal and recording metrics.
-  Task 13 adds Android input/output device discovery through an injectable provider.
-  Task 14 adds live-stream device preferences, change observation and unplug fallback.
-  Task 15 adds validated playback settings and a low-level injectable AudioTrack factory.
-  Task 16 adds a bounded FIFO playback worker and deterministic player lifecycle.
-  Tasks 17–19 add native playback telemetry, bounded streaming resampling and
-  volume/mute plus opt-in native effect ownership. Task 20 adds session lifecycle composition.
-  Task 21 adds bounded duplex PCM routing, sequence ownership, transcript/speech events
-  and playback interruption using an explicit, injectable session codec.
-  Task 22 adds startup cancellation, runtime transport-loss cleanup and concurrent-call recovery.
-  Task 23 adds injectable token/refresh policy, bearer headers, safe diagnostic projections
-  and measured security-boundary coverage. See [security contracts](docs/security-contracts.md).
-  Task 27 adds an injectable SDK HEARTBEAT scheduler and bounded reconnect with jitter;
-  WebSocket ping/pong remains an independent OkHttp mechanism.
-- **Contracts/models, not complete runtime implementations:**
-  `AcknowledgmentTracker`, `LatencyOptimizer` and control-message
-  models. The standalone control-message model has no generic codec; the client has
-  a documented SDK-local session-control codec, not a vendor backend protocol.
-  No acknowledgment engine is provided.
-- **Planned:** vendor credential service and application-session resumption. The
-  transport heartbeat/reconnect policy does not replay audio or acknowledge delivery.
-- **PCM migration:** audio/protocol `AudioFrame` imports now alias the core type,
-  not separate runtime models. Old constructors/properties and JVM classes are not
-  retained; see the shared contract below and ADR 0001's task-9 follow-up.
-- **Sample:** validates a TLS server address, requests microphone consent and exposes
-  Start/Stop/Interrupt using `DefaultRealtimeVoiceClient`. Status follows the SDK;
-  no connection is simulated. Run the bundled reference server separately for local checks.
-  Task 26 adds bounded partial/final transcript display, SDK event/audio counters,
-  error-specific recovery advice and single-owner subscriptions across recreation.
-  See [sample setup and lifecycle](docs/sample-app.md). Fixture controls are synthetic;
-  the reference server does not generate transcripts. `AudioModule.isReady` and `TransportModule.isReady` are
-  linkage anchors, not runtime connection or hardware checks.
+`AcknowledgmentTracker`, `LatencyOptimizer` and generic control-message models remain
+contracts/models rather than completed runtime engines. `AudioModule.isReady` and
+`TransportModule.isReady` are linkage anchors. The audio/protocol `AudioFrame` names
+are Kotlin aliases for the core value; old JVM model classes are not retained. See
+[ADR 0001](docs/adr/0001-sdk-package-and-module-boundaries.md) for migration history
+and [release notes](docs/release-notes.md) for remaining work.
 
 ## Local reference server
 
@@ -79,7 +77,10 @@ The independent [Kotlin/Ktor reference server](reference-server/README.md) lives
 this repository beside the Android modules. It supports paced reference speech and
 bounded microphone echo over the SDK-local binary WSS protocol. Follow
 [local TLS, USB setup and manual device checks](docs/local-server.md). Its existence
-does not imply ASR/AI conversation, measured physical audio quality or client reconnect.
+does not establish ASR/AI conversation or measured physical audio quality. Transport
+reconnect is implemented; the composed session still requires Stop/Start after failure.
+Android and server source, scripts and docs share
+[`hamidfathi1998/Realtime-voice-sdk`](https://github.com/hamidfathi1998/Realtime-voice-sdk).
 
 ## Shared PCM frame
 
@@ -226,8 +227,8 @@ resets it, `resume` accumulates, and stop/pause/error retain it for inspection:
   exceptions do not kill capture. This does **not** measure native-driver overruns,
   network loss or exact real-time deadlines. A slow listener applies back-pressure.
 
-This is not yet an end-to-end streaming/session engine. Effect hints do not enable
-AEC/noise suppression.
+The recorder is composed into sessions by `sdk-client`. Effect hints alone do not
+enable AEC/noise suppression; opt-in native effect ownership is described below.
 JVM fake and Robolectric SDK-35 shadow tests
 exercise the platform boundary without opening a microphone; device tests must be
 run separately for real permissions, formats and hardware behavior.
@@ -465,54 +466,21 @@ consumer build, see [Maven Local release verification](docs/local-release.md).
 The complete headless CI command set, measured coverage scopes and the distinction
 between source compilation and device execution are documented in [CI and coverage](docs/ci.md).
 
-Run from the repository root using the checked-in Gradle wrapper and the toolchains/
-Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks:
+Use the checked-in Gradle wrapper. The Android build requests a Java 21 Gradle daemon;
+the library/server JVM toolchains and Android Java source/target level are 17. Set
+`JAVA_HOME` to JDK 17 for the server distribution and WSS scripts; wrapper provisioning
+supplies the requested Android daemon. SDK/tooling versions are recorded in
+[release notes](docs/release-notes.md#tooling-baseline).
 
-```bash
-./gradlew :sdk-core:test :sdk-core:koverXmlReport :sdk-core:koverVerify \
-  :sdk-audio:testDebugUnitTest :sdk-audio:recordingConfigCoverage \
-  :sdk-audio:recorderLifecycleCoverage :sdk-audio:deviceDiscoveryCoverage \
-  :sdk-audio:playbackConfigCoverage :sdk-audio:playerLifecycleCoverage \
-  :sdk-audio:playbackMetricsCoverage :sdk-audio:resamplingCoverage \
-  :sdk-audio:audioControlsCoverage \
-  :sdk-transport:testDebugUnitTest \
-  :sample:testDebugUnitTest --rerun-tasks --console=plain
-```
+The reproducible [CI commands](docs/ci.md#commands) include all six Android/JVM module
+test suites, scoped coverage, lint, builds and instrumentation-source compilation,
+plus the independent server and real WSS checks. The [local release commands](docs/local-release.md)
+verify sources/API docs, POMs and an R8 consumer using both metadata modes. A passing
+coverage gate means 100% of the named production scope, with the exclusions documented
+in CI; it is not a whole-SDK or physical-device result.
 
-Compile instrumentation sources and build the Android artifacts:
-
-```bash
-./gradlew :sdk-audio:compileDebugAndroidTestKotlin \
-  :sdk-transport:compileDebugAndroidTestKotlin :sample:compileDebugAndroidTestKotlin \
-  :sdk-audio:assembleDebug :sdk-transport:assembleDebug :sample:assembleDebug \
-  --rerun-tasks --console=plain
-```
-
-These include the existing [CI](.github/workflows/ci.yml) test/build checks.
-Instrumentation-source compilation is **not** execution on a device. The existing
-core Kover gate remains unchanged. Task-9 scoped line/branch measurements cover core
-`AudioFrame` (including its companion) and protocol `PcmFrameConversionsKt`; type
-aliases have no executable model logic. No whole-SDK coverage or device-test result
-is implied. Task 10's `recordingConfigCoverage` gate requires nonempty 100% line and
-branch coverage for `RecordingConfig`, `AudioRecordFactory`, and all platform-adapter
-classes in its scope. XML/HTML reports are under
-`sdk-audio/build/reports/recording-config-coverage/`. Actual verification results are
-recorded on the task board.
-
-Tasks 11–12's `:sdk-audio:recorderLifecycleCoverage` separately requires nonempty 100%
-line/branch coverage of all `AndroidAudioRecorder` and `RecordingStatistics`
-executable classes, with no SDK executable exclusions. Reports are
-under `sdk-audio/build/reports/recorder-lifecycle-coverage/`. Thread/latch tests do
-not establish real microphone/permission/device behavior or hardware timing.
-
-`:sdk-audio:deviceDiscoveryCoverage` requires nonempty 100% line/branch coverage of
-all device discovery/routing manager, provider, observation and descriptor executable
-classes, including the Android boundary. Reports:
-`sdk-audio/build/reports/device-discovery-coverage/`.
-
-`:sdk-audio:playbackConfigCoverage` requires nonempty 100% line/branch coverage of
-all new playback config/factory and Android AudioTrack adapter executable classes,
-without excluding Android code. Reports: `sdk-audio/build/reports/playback-config-coverage/`.
+[Release evidence](docs/release-notes.md#verification-evidence) separates completed
+headless checks from pending device, route, acoustic quality and latency measurements.
 
 ## Session State Machine (Chapter 2)
 
@@ -542,8 +510,9 @@ stateDiagram-v2
 ```
 
 **Design notes**
+
 - `kotlinx-coroutines-core` is exposed as `api` because `StateFlow`/`SharedFlow` are part of the public contract.
 - Events use a hot `SharedFlow` without replay: events emitted with no collector are dropped (covered by tests).
 - `fail()` and `reset()` intentionally bypass the transition table.
-- This Chapter 2 section describes the core contract/state machine, not a concrete
-  voice-session client. The broader snapshot's implementation status is listed above.
+- The table describes allowed core transitions. `DefaultRealtimeVoiceClient` composes
+  the concrete resource lifecycle described in [session ownership](docs/session-lifecycle.md).
