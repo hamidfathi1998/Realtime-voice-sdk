@@ -5,7 +5,11 @@ plugins {
     `java-library`
     alias(libs.plugins.jetbrains.kotlin.jvm)
     jacoco
+    alias(libs.plugins.dokka.javadoc)
 }
+
+description = "token acquisition, expiry and diagnostic redaction contracts"
+apply(from = rootProject.file("gradle/local-publishing.gradle.kts"))
 
 kotlin { jvmToolchain(17) }
 jacoco { toolVersion = "0.8.13" }

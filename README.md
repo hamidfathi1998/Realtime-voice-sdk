@@ -459,6 +459,9 @@ is silently emulated. Device IDs remain transient as described above.
 
 ## Verification
 
+For local artifact publication, source/API documentation JARs and an isolated R8
+consumer build, see [Maven Local release verification](docs/local-release.md).
+
 The complete headless CI command set, measured coverage scopes and the distinction
 between source compilation and device execution are documented in [CI and coverage](docs/ci.md).
 

@@ -4,16 +4,24 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 plugins {
     alias(libs.plugins.android.library)
     jacoco
+    alias(libs.plugins.dokka.javadoc)
 }
+
+description = "session lifecycle and duplex PCM composition over Android audio and transport"
+apply(from = rootProject.file("gradle/local-publishing.gradle.kts"))
 
 jacoco { toolVersion = "0.8.13" }
 
 android {
+    publishing { singleVariant("release") { withSourcesJar() } }
     namespace = "ir.hfathi.sdk.client"
     compileSdk {
         version = release(36) { minorApiLevel = 1 }
     }
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
+    }
     buildTypes { debug { enableUnitTestCoverage = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
