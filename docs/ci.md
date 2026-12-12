@@ -46,6 +46,11 @@ python3 sample/scripts/check-reference-events.py
 python3 sdk-transport/scripts/check-reference-reconnect.py
 ```
 
+CI also runs the [Maven Local publication and isolated consumer](local-release.md)
+checks, including a minified release build with Gradle module metadata and with
+POM-only resolution. These use an isolated repository under `build/local-release/m2`
+and publish nothing to a remote Maven repository.
+
 The server build is intentionally independent. Its Kotlin 2.3.21, Ktor/Netty 3.6.2,
 JUnit 5.10.2, JaCoCo 0.8.14 and JVM 17 pins are declared in
 [`reference-server/build.gradle.kts`](../reference-server/build.gradle.kts); the

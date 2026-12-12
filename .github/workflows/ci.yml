@@ -73,6 +73,15 @@ jobs:
             :sample:compileDebugAndroidTestKotlin \
             --rerun-tasks --console=plain --max-workers=2
 
+      - name: Publish locally and verify isolated consumer
+        run: |
+          ./gradlew publishToMavenLocal \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/build/local-release/m2" --console=plain --max-workers=2
+          ./gradlew -p verification/consumer verifyMinifiedConsumer \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/build/local-release/m2" --console=plain --max-workers=2
+          ./gradlew -p verification/consumer verifyMinifiedConsumer -PrvsdkPomOnly=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/build/local-release/m2" --rerun-tasks --console=plain --max-workers=2
+
       - name: Generate local TLS material
         run: sh reference-server/scripts/setup-local-tls.sh
 
@@ -84,7 +93,7 @@ jobs:
           python3 sample/scripts/check-reference-events.py
           python3 sdk-transport/scripts/check-reference-reconnect.py
 
-      - name: Upload test and coverage reports
+      - name: Upload test, coverage and local release reports
         if: always()
         uses: actions/upload-artifact@v4
         with:

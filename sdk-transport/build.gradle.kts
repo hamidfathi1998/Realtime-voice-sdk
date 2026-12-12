@@ -4,11 +4,16 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 plugins {
     alias(libs.plugins.android.library)
     jacoco
+    alias(libs.plugins.dokka.javadoc)
 }
+
+description = "binary voice framing and secure WebSocket transport with bounded recovery"
+apply(from = rootProject.file("gradle/local-publishing.gradle.kts"))
 
 jacoco { toolVersion = "0.8.13" }
 
 android {
+    publishing { singleVariant("release") { withSourcesJar() } }
     namespace = "ir.hfathi.sdk.transport"
     compileSdk {
         version = release(36) {
