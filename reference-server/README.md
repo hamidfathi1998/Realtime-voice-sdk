@@ -5,6 +5,13 @@ The two modes play a public-domain spoken fixture or return a short microphone
 segment unchanged. This server supplies no ASR, AI conversation or authentication
 service. Its default bind address is loopback.
 
+The server and Android modules share origin
+[`hamidfathi1998/Realtime-voice-sdk`](https://github.com/hamidfathi1998/Realtime-voice-sdk).
+This page owns server configuration and wire/audio limits. Use the
+[local device/demo guide](../docs/local-server.md) for debug-only CA trust, USB
+forwarding/removal, starting the sample, scrcpy/OBS, troubleshooting and cleanup.
+See [release notes](../docs/release-notes.md) for verified tooling and pending device checks.
+
 The independent Gradle build pins Kotlin **2.3.21**, Ktor/Netty **3.6.2**, coroutines
 **1.11.0** (Ktor dependency), and JVM **17**. It uses the root Gradle **9.2.1** wrapper
 without changing the Android Kotlin/plugin versions. Tests use JUnit 5.10.2 and
@@ -76,8 +83,8 @@ signed PCM16 little endian**. No WAV header is sent.
 Each direction has a separate sequence stream. First input sequence may be arbitrary;
 forward gaps and UInt wrap are accepted, duplicate/stale/half-range inputs ignored.
 All output envelopes share one sequence starting at 1. SDK `HEARTBEAT` payloads are
-echoed with the next output sequence. Ktor WebSocket ping/pong is separate; neither
-establishes that the client's future heartbeat/reconnect task is complete.
+echoed with the next output sequence. Ktor WebSocket ping/pong is separate and does
+not satisfy the client's SDK HEARTBEAT payload-echo policy.
 
 Both modes wait for the first valid incoming PCM before producing audio:
 
@@ -102,7 +109,8 @@ Oversized fragmented messages are rejected before aggregate growth beyond the li
 The server does not persist audio or log headers, tokens, transcripts or raw errors.
 `/health` reports format/mode, active sessions and frame/byte/error counters only.
 Counter sizes include the 21-byte envelope. A controlled disconnect is a test fault;
-manual Stop/Start is required until the client reconnect task is implemented.
+the standalone transport can reconnect, while the composed sample session treats
+transport failure as terminal and requires explicit Stop/Start.
 Received counters count reassembled binary messages before SDK validation; sent
 counters measure queue submission, not peer delivery or audible playback. Error
 counters cover failures handled by the session binding, not TLS handshakes or every

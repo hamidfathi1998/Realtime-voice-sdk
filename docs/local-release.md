@@ -18,8 +18,11 @@ and `reference-server/` are not Maven SDK artifacts.
 
 ## Publish and inspect
 
-Use JDK 17 and the Android SDK configured for the main build. To publish into the
-usual Maven Local repository:
+Set `JAVA_HOME` to JDK 17 and use the checked-in wrapper with Android SDK platform
+36.1/build-tools 36.1.0. The Android root requests a Java 21 daemon independently of
+that launcher; library JVM toolchains and Java source/target remain 17. The independent
+consumer can run with JDK 17. See [tooling baseline](release-notes.md#tooling-baseline).
+To publish into the usual Maven Local repository:
 
 ```sh
 ./gradlew publishToMavenLocal --console=plain --max-workers=2

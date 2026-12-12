@@ -1,4 +1,4 @@
-# WebSocket lifecycle, frame I/O and recovery (tasks 6–7, 27)
+# WebSocket lifecycle, frame I/O and recovery
 
 `OkHttpTransportManager` implements the connection lifecycle, binary frame I/O, SDK
 heartbeat and bounded reconnection policy of `TransportManager`.
@@ -7,8 +7,8 @@ Both transport APIs (`ir.hfathi.sdk.transport`) and wire models
 (`ir.hfathi.sdk.protocol`) belong to `:sdk-transport`, not separate artifacts.
 See [ADR 0001](adr/0001-sdk-package-and-module-boundaries.md) for the canonical
 package decision, compatibility limits and module boundaries. These notes describe
-the implementation after prerequisite tasks 6–7, not proof that an exported patch
-has been integrated or released.
+the checked-in implementation; [release notes](release-notes.md) record its verification
+and deployment limits.
 
 - Register `TransportListener`s before calling `connect`.
 - `connect(config).isSuccess` means the asynchronous handshake was accepted, not that
@@ -54,7 +54,7 @@ has been integrated or released.
   `close` permanently disables connect and shuts down the scheduler. Captured cancelled
   callbacks and old sockets cannot affect a later attempt or session.
 - The existing session client treats transport `onError` as terminal and stops its
-  owned audio/transport. This task adds transport recovery; the sample still uses
+  owned audio/transport. Transport recovery is implemented; the sample still uses
   Stop/Start after session failure. It does not promise seamless microphone/session
   resumption, queued audio replay or token refresh during an automatic transport retry.
 
@@ -84,7 +84,7 @@ has been integrated or released.
 Verification uses deterministic injected connections plus local MockWebServer tests;
 it does not require a public backend, credentials, emulator, or Android device.
 
-## Reproduce task-27 verification
+## Reproduce transport verification
 
 ```sh
 ./gradlew :sdk-transport:testDebugUnitTest :sdk-transport:reconnectCoverage :sdk-transport:securityBoundaryCoverage :sdk-transport:compileDebugAndroidTestKotlin :sdk-transport:assembleDebug

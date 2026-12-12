@@ -1,7 +1,7 @@
 # ADR 0001: SDK package and module boundaries
 
 - **Date:** 2026-12-06
-- **Status:** Task-8 documentation decision, with the task-9 PCM follow-up below.
+- **Status:** Accepted historical decision, with implementation follow-ups below.
 - **Review baseline:** task-7 tree `68312b9450c59f3d8e9f4a97cabf34fc182c2ec3`,
   after the task-6 and task-7 patches in order. Temporary patch application for review
   is not scheduled integration, a release, or a future commit SHA.
@@ -52,7 +52,8 @@ connection seams in `OkHttpConnectionFactory.kt` are not host-facing API.
 2. Do not mass-rename source directories, JVM names, Android namespaces/application
    IDs or reflection/serialization references. Package names, Android app identity,
    publication coordinates and wire format are separate compatibility surfaces.
-   No Maven publication coordinates/consumer migration bridge are configured here.
+    No Maven publication coordinates/consumer migration bridge were configured at
+    task 8; current local coordinates are recorded in the task-30 follow-up below.
 3. At the task-8 review baseline, the three `AudioFrame` types were **not interchangeable**:
 
    | Fully qualified type | Current representation |
@@ -86,8 +87,9 @@ completed production engines. Android capture/playback, PCM unification, orchest
 authentication/refresh, heartbeat and reconnect remain planned. The sample and
 `isReady` anchors are scaffolding, not evidence of those capabilities. This ADR
 did not implement any of them or change production behavior. PCM unification is now
-implemented by the following incremental task-9 decision; other planned engines
-remain unimplemented.
+implemented by the following incremental task-9 decision. Later follow-ups and the
+[current implementation specification](../specification.md) supersede the remaining
+task-8 status statements; this section preserves the decision's historical context.
 
 ## Task-9 follow-up: one shared PCM value
 
@@ -124,7 +126,8 @@ resampling, recorder/player or session implementation is part of task 9.
 core/audio/transport through `api` because its constructor and host contract use
 their public types. This supplies the orchestration boundary anticipated above:
 core remains Kotlin/JVM-only and audio/transport remain siblings. No existing package
-or sample application ID is renamed. The sample does not consume this module yet.
+or sample application ID was renamed. At task 20 the sample did not yet consume this
+module; the current sample does, as recorded below.
 See [session lifecycle](../session-lifecycle.md) for the incremental runtime contract.
 
 ## Task-23 follow-up: platform-neutral security policy
@@ -135,3 +138,17 @@ or Android. Transport exposes it for its optional credential config and client f
 its provider injection. Core stays independent; audio and transport remain siblings.
 The host supplies a trusted credential source; no vendor token service or persistent
 secret store is introduced. See [security contracts](../security-contracts.md).
+
+## Tasks 24–30 follow-up: sample, server and local artifacts
+
+The sample now composes `sdk-client` with native audio and transport. The independent
+`reference-server/` supplies the agreed local WSS/PCM peer without becoming an Android
+dependency. Transport implements SDK heartbeat and bounded reconnect; application
+session resumption remains separate. Source, scripts and docs share the existing
+`hamidfathi1998/Realtime-voice-sdk` repository.
+
+All five libraries publish locally as `ir.hfathi:<module>:0.1.0-alpha`, with sources,
+API docs and dependency metadata. Package roots remain `ir.hfathi.sdk`; the Maven group
+is not a package relocation. A separate minified consumer verifies Gradle and POM
+resolution. There is no public Maven release or promised alpha API/ABI stability.
+See [usage](../sdk-usage.md) and [local release verification](../local-release.md).
