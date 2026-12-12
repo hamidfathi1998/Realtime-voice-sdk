@@ -456,6 +456,9 @@ is silently emulated. Device IDs remain transient as described above.
 
 ## Verification
 
+The complete headless CI command set, measured coverage scopes and the distinction
+between source compilation and device execution are documented in [CI and coverage](docs/ci.md).
+
 Run from the repository root using the checked-in Gradle wrapper and the toolchains/
 Android SDK configured by the Gradle files. Unit/contract/local WebSocket checks:
 
