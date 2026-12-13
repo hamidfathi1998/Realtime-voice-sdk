@@ -175,6 +175,69 @@ class SessionRecoveryTest {
         assertEquals(SessionState.Idle, f.client.state.value)
     }
 
+    @Test fun `loss before or during interrupt stops at the failed boundary and emits no success`() = runTest {
+        for (boundary in listOf("queued", "play.stop", "play.start", "encode", "send")) {
+            val f = fixture()
+            val close = { f.transport.listener!!.onDisconnected("closed") }
+            val client = DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player, f.config,
+                StandardTestDispatcher(testScheduler), nanoTime = {
+                    if (boundary == "encode") close()
+                    0L
+                })
+            val events = mutableListOf<ClientEvent>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { client.events.toList(events) }
+            client.startSession()
+            val old = f.transport.listener!!
+            val action = async(start = CoroutineStart.UNDISPATCHED) { runCatching { client.interrupt() } }
+            if (boundary == "queued") close() else f.calls.onNextCall[boundary] = close
+            val error = action.await().exceptionOrNull()
+            runCurrent()
+            assertTrue(boundary, error is VoiceError.Network)
+            assertSame(error, (client.state.value as SessionState.Failed).error)
+            assertEquals(listOf(ClientEvent.Disconnected), events)
+            val starts = if (boundary == "queued" || boundary == "play.stop") 1 else 2
+            assertEquals(starts, f.calls.trace.count { it == "play.start" })
+            assertEquals(starts, f.calls.trace.count { it == "play.stop" })
+            assertEquals(if (boundary == "send") 1 else 0, f.transport.sent.size)
+            assertNull(f.recorder.listener)
+            assertNull(f.transport.listener)
+            client.startSession()
+            old.onFrameReceived(pcm().toProtocolFrame(1u))
+            runCurrent()
+            assertTrue(f.player.written.isEmpty())
+            client.stopSession()
+        }
+    }
+
+    @Test fun `loss after interrupt success preserves event order and retries only failed releases`() = runTest {
+        val cleanup = listOf("record.stop", "record.removeListener", "play.stop", "disconnect", "removeListener")
+        for (failed in cleanup) {
+            val f = fixture()
+            val events = events(f)
+            f.client.startSession()
+            f.client.interrupt()
+            val cause = IllegalStateException(failed)
+            f.calls.failures[failed] = cause
+            f.transport.listener!!.onDisconnected("closed after interrupt")
+            runCurrent()
+            val error = (f.client.state.value as SessionState.Failed).error
+            assertTrue(error is VoiceError.Network)
+            assertEquals(listOf(cause), error.suppressed.toList())
+            assertEquals(cleanup, f.calls.trace.takeLast(5))
+            assertTrue(runCatching { f.client.startSession() }.exceptionOrNull() is IllegalStateException)
+            f.calls.failures.clear()
+            val before = f.calls.trace.size
+            List(2) { launch { f.client.stopSession() } }.joinAll()
+            assertEquals(listOf(failed), f.calls.trace.drop(before))
+            assertEquals(listOf(ClientEvent.Interrupted, ClientEvent.Disconnected), events)
+            assertEquals(SessionState.Idle, f.client.state.value)
+            assertNull(f.recorder.listener)
+            assertNull(f.transport.listener)
+            f.client.startSession()
+            f.client.stopSession()
+        }
+    }
+
     @Test fun `concurrent starts interrupts and stops serialize ownership over repeated sessions`() = runTest {
         val f = fixture()
         val events = events(f)

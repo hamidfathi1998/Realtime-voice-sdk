@@ -66,9 +66,14 @@ acceptance, not audible output. The server-audio-ended control returns to Listen
 Partial/final and user/server transcript flags are preserved. User-speech controls
 emit one start/stop event per matching pair, suppressing duplicate state changes.
 
-`interrupt` while active stops/flushes and restarts the owned player, increments a
-local playback epoch, sends one interrupt control and emits Interrupted, returning
-to Listening. Capture continues. Already queued server PCM from an older epoch is
+`interrupt` increments the playback epoch, stops and restarts the owned player,
+and sends one interrupt control. The client checks for terminal callbacks after
+each player operation, encoding and sending. Success requires local send acceptance
+and a clear final connection check. A close observed by that check ends the run
+without emitting Interrupted. A later close follows the successful Interrupted
+event with Disconnected. Cleanup skips an already stopped player and retries a
+failed release on Stop. On success, capture continues and the state returns to
+Listening. Already queued server PCM from an older epoch is
 discarded; transcript/other controls retain their order. An interrupt echo is ignored.
 There is no peer turn identifier in this codec, so audio arriving **after** the
 interrupt callback cannot be identified as an old server turn; the peer must honor
