@@ -47,6 +47,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Do not share them with other clients or operate them directly while owned here.
  * Adapter calls run on [dispatcher]; host permission prompts remain the host's job.
  * Callback queues are bounded; overflow fails the session instead of silently losing PCM.
+ * Each start uses one socket. The client disables [WebSocketConfig.maxReconnectAttempts]
+ * because a fresh connection requires a new session and fresh sequence counters.
  */
 class DefaultRealtimeVoiceClient(
     private val transport: TransportManager,
@@ -83,15 +85,13 @@ class DefaultRealtimeVoiceClient(
             startup = currentCoroutineContext().job
             var startingAudio = false
             try {
-                val connectionConfig = try {
-                    val policy = tokens
-                    if (policy == null) config else {
-                        val token = policy.validToken()
-                        config.copy(accessToken = token)
-                    }
+                require(config.maxReconnectAttempts >= 0) { "Invalid maximum reconnect attempts" }
+                val accessToken = try {
+                    if (tokens == null) config.accessToken else tokens.validToken()
                 } catch (failure: TokenException) {
                     throw VoiceError.Authentication("Session token acquisition failed", failure)
                 }
+                val connectionConfig = config.copy(maxReconnectAttempts = 0, accessToken = accessToken)
                 checkStartup(run)
                 run.acquire({ transport.removeMessageListener(run) }) {
                     transport.addMessageListener(run)

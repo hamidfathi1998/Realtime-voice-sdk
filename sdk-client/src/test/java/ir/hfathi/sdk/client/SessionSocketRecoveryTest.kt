@@ -89,8 +89,8 @@ class SessionSocketRecoveryTest {
         val recorder = Recorder()
         val player = Player()
         val client = DefaultRealtimeVoiceClient(transport, recorder, player,
-            WebSocketConfig(server.url("/voice").toString().replace("http://", "ws://"), useSSL = false,
-                maxReconnectAttempts = 0), format = SessionAudioFormat(16_000, 1))
+            WebSocketConfig(server.url("/voice").toString().replace("http://", "ws://"), useSSL = false),
+            format = SessionAudioFormat(16_000, 1))
 
         fun enqueueSocket() {
             server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
@@ -156,10 +156,11 @@ class SessionSocketRecoveryTest {
         }
     }
 
-    @Test(timeout = 20_000) fun `remote close during playback releases session ownership and suppresses duplicate audio events`() = runBlocking {
+    @Test(timeout = 20_000) fun `normal close during capture releases audio until explicit restart with fresh sequences`() = runBlocking {
         Fixture().use { f ->
             f.client.events.test {
                 f.enqueueSocket()
+                f.enqueueSocket() // A silent reconnect would succeed and hide the close from the client.
                 f.client.startSession()
                 val socket = f.sockets.next()
                 val audio = pcm().toProtocolFrame(1u).toBytes().toByteString()
@@ -168,15 +169,31 @@ class SessionSocketRecoveryTest {
                 assertTrue(socket.send(ProtocolFrame(FrameType.CONTROL, 2u, 0L, byteArrayOf(1, 5)).toBytes().toByteString()))
                 assertTrue(awaitItem() is ClientEvent.ServerAudioChunk)
                 withTimeout(5000) { f.client.state.first { it == SessionState.Listening } }
-                assertEquals(1, f.player.frames.size)
+                assertEquals(pcm(), f.player.frames.next())
+                assertTrue(f.player.frames.isEmpty())
+                f.recorder.listener!!.onAudioFrame(pcm())
+                assertEquals(1u, f.received.next().sequenceNumber)
                 assertTrue(socket.close(1000, "Synthetic.private-close-reason"))
                 assertEquals(ClientEvent.Disconnected, awaitItem())
                 val error = (f.client.state.value as SessionState.Failed).error
                 assertTrue(error is VoiceError.Network)
                 assertFalse(error.message.contains("Synthetic"))
                 f.assertReleased(1)
+                assertEquals(1, f.server.requestCount)
                 f.client.stopSession()
                 assertEquals(SessionState.Idle, f.client.state.value)
+
+                f.client.startSession()
+                val restarted = f.sockets.next()
+                assertEquals(2, f.server.requestCount)
+                f.recorder.listener!!.onAudioFrame(pcm())
+                assertEquals(1u, f.received.next().sequenceNumber)
+                assertTrue(restarted.send(audio))
+                assertEquals(ClientEvent.ServerAudioChunk(pcm()), awaitItem())
+                assertEquals(pcm(), f.player.frames.next())
+                f.client.stopSession()
+                assertEquals(ClientEvent.Disconnected, awaitItem())
+                f.assertReleased(2)
                 expectNoEvents()
             }
         }

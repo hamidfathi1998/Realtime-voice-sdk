@@ -119,7 +119,18 @@ class SessionTokenTest {
         }
     }
 
-    @Test fun `delayed token load and refresh complete before resources open and preserve connection settings`() = runTest {
+    @Test fun `single attempt keeps the configured token and heartbeat settings without a provider`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val f = SessionFixture(dispatcher)
+        val config = f.config.copy(accessToken = AccessToken("Synthetic.configured", 300),
+            heartbeatIntervalMs = 5000, heartbeatTimeoutMs = 1000)
+        val client = DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player, config, dispatcher)
+        client.startSession()
+        assertEquals(config.copy(maxReconnectAttempts = 0), f.transport.configs.single())
+        client.stopSession()
+    }
+
+    @Test fun `delayed token load and refresh complete before the single connection attempt`() = runTest {
         for (refresh in listOf(false, true)) {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val f = SessionFixture(dispatcher)
@@ -141,7 +152,8 @@ class SessionTokenTest {
             ready.complete(provider.refreshed)
             start.join()
             assertEquals(SessionState.Listening, client.state.value)
-            assertEquals(config.copy(accessToken = provider.refreshed), f.transport.configs.single())
+            assertEquals(config.copy(accessToken = provider.refreshed, maxReconnectAttempts = 0),
+                f.transport.configs.single())
             assertEquals(if (refresh) 1 else 0, provider.refreshes)
             client.stopSession()
             assertEquals(SessionState.Idle, client.state.value)
