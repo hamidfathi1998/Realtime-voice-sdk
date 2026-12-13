@@ -92,6 +92,9 @@ not automatically resume microphone/session state. See
 SDK `HEARTBEAT` probes are echoed by payload and bypass the application's receive
 sequence/disconnect counter. Ktor's RFC 6455 WebSocket ping/pong is independent.
 
+The [30-minute streaming check](streaming-soak.md) measures JVM resources and
+outstanding PCM across repeated ECHO and REFERENCE sessions using in-memory audio.
+
 ## Physical-device and recording procedure
 
 Record the device model/API, physical/emulator status, sample commit or patch tree,
