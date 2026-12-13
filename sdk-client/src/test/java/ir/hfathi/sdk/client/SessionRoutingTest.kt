@@ -90,6 +90,43 @@ class SessionRoutingTest {
         f.client.stopSession()
     }
 
+    @Test fun `malformed repeats never reach the codec but a fresh invalid control ends the session`() = runTest {
+        val f = fixture()
+        val decoded = mutableListOf<UInt>()
+        val binary = BinarySessionCodec()
+        val codec = object : SessionCodec by binary {
+            override fun decode(frame: ProtocolFrame): SessionMessage {
+                decoded += frame.sequenceNumber
+                return binary.decode(frame)
+            }
+        }
+        val client = DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player, f.config,
+            StandardTestDispatcher(testScheduler), codec = codec)
+        val events = events(client)
+        client.startSession()
+        val listener = f.transport.listener!!
+        listener.onFrameReceived(pcm(1).toProtocolFrame(UInt.MAX_VALUE))
+        listener.onFrameReceived(ProtocolFrame(FrameType.AUDIO_DATA, UInt.MAX_VALUE, 0L, byteArrayOf(1)))
+        listener.onFrameReceived(control(UInt.MAX_VALUE - 1u, 99))
+        listener.onFrameReceived(control(0x7fffffffu, 99)) // Exactly half the sequence space away.
+        listener.onFrameReceived(pcm(2).toProtocolFrame(0u))
+        listener.onFrameReceived(pcm(3).toProtocolFrame(3u))
+        runCurrent()
+        assertEquals(listOf(UInt.MAX_VALUE, 0u, 3u), decoded)
+        assertEquals(listOf(pcm(1), pcm(2), pcm(3)), f.player.written)
+        assertEquals(f.player.written.map { ClientEvent.ServerAudioChunk(it) }, events)
+        assertEquals(SessionState.Speaking, client.state.value)
+
+        listener.onFrameReceived(control(4u, 99))
+        runCurrent()
+        assertTrue((client.state.value as SessionState.Failed).error is VoiceError.Protocol)
+        assertEquals(ClientEvent.Disconnected, events.last())
+        assertEquals(4, events.size)
+        client.stopSession()
+        assertEquals(1, f.calls.trace.count { it == "disconnect" })
+        assertNull(f.recorder.listener)
+    }
+
     @Test fun `interrupt flushes playback and drops audio already queued before the action`() = runTest {
         val f = fixture()
         val events = events(f.client)
