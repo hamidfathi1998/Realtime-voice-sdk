@@ -16,8 +16,10 @@ internal class Calls {
     val trace = mutableListOf<String>()
     val failures = mutableMapOf<String, Exception>()
     val throwing = mutableSetOf<String>()
+    val onNextCall = mutableMapOf<String, () -> Unit>()
     fun invoke(name: String): Result<Unit> {
         trace += name
+        onNextCall.remove(name)?.invoke()
         val failure = failures[name] ?: return Result.success(Unit)
         if (name in throwing) throw failure
         return Result.failure(failure)

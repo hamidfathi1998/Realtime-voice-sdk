@@ -107,7 +107,7 @@ class DefaultRealtimeVoiceClient(
                 checkStartup(run)
                 machine.transitionTo(SessionState.Connected)
                 startingAudio = true
-                run.acquire({ player.stop().getOrThrow() }) { player.start().getOrThrow() }
+                run.acquire({ run.stopPlayback() }) { run.startPlayback() }
                 checkStartup(run)
                 run.acquire({ recorder.setAudioListener(null) }) { recorder.setAudioListener(run) }
                 checkStartup(run)
@@ -143,7 +143,7 @@ class DefaultRealtimeVoiceClient(
 
     private suspend fun checkStartup(run: Session) {
         currentCoroutineContext().ensureActive()
-        if (run.terminal.isCompleted) throw run.terminal.await()
+        run.checkConnection()
     }
 
     override suspend fun stopSession() {
@@ -190,14 +190,20 @@ class DefaultRealtimeVoiceClient(
             var resettingAudio = true
             try {
                 run.audioEpoch.incrementAndGet()
-                player.stop().getOrThrow()
-                player.start().getOrThrow()
+                run.stopPlayback()
+                run.checkConnection()
+                run.startPlayback()
+                run.checkConnection()
                 resettingAudio = false
-                transport.send(codec.interrupt(run.sequences.nextSequenceNumber(), nanoTime())).getOrThrow()
+                val frame = codec.interrupt(run.sequences.nextSequenceNumber(), nanoTime())
+                run.checkConnection()
+                transport.send(frame).getOrThrow()
+                run.checkConnection()
                 machine.transitionTo(SessionState.Listening)
                 machine.emitEvent(ClientEvent.Interrupted)
             } catch (failure: Exception) {
-                val error = if (resettingAudio) VoiceError.AudioHardware("Session playback reset failed", failure)
+                val error = if (run.terminal.isCompleted) run.terminal.await()
+                    else if (resettingAudio) VoiceError.AudioHardware("Session playback reset failed", failure)
                     else VoiceError.Network("Session interrupt transmission failed", failure)
                 failRun(run, error)
                 throw error
@@ -227,7 +233,7 @@ class DefaultRealtimeVoiceClient(
                     val input = run.inputs.receive()
                     lifecycle.withLock {
                         currentCoroutineContext().ensureActive()
-                        if (run.terminal.isCompleted) throw run.terminal.await()
+                        run.checkConnection()
                         when (input) {
                             is Input.Captured -> {
                                 format.validate(input.frame)
@@ -318,8 +324,26 @@ class DefaultRealtimeVoiceClient(
         var userSpeaking = false
         var disconnected = false
         val releases = ArrayDeque<() -> Unit>()
+        private var ownsPlayback = false
         @Volatile var active = true
             private set
+
+        suspend fun checkConnection() {
+            if (terminal.isCompleted) throw terminal.await()
+        }
+
+        fun startPlayback() {
+            // A partially failed start also needs cleanup.
+            ownsPlayback = true
+            player.start().getOrThrow()
+        }
+
+        fun stopPlayback() {
+            if (ownsPlayback) {
+                player.stop().getOrThrow()
+                ownsPlayback = false
+            }
+        }
 
         fun acquire(release: () -> Unit, action: () -> Unit) {
             // Even a throwing/failed acquisition may have allocated a native resource.
