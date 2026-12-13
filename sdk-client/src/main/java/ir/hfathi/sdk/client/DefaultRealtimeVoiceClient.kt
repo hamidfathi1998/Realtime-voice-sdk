@@ -254,9 +254,8 @@ class DefaultRealtimeVoiceClient(
     }
 
     private fun incoming(run: Session, input: Input.Incoming) {
-        val message = codec.decode(input.frame)
         if (run.sequences.validate(input.frame.sequenceNumber).isFailure) return
-        when (message) {
+        when (val message = codec.decode(input.frame)) {
             is SessionMessage.Audio -> {
                 if (input.epoch != run.audioEpoch.get()) return
                 try { player.write(message.frame).getOrThrow() }

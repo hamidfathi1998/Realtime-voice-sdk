@@ -31,8 +31,10 @@ SDK heartbeat engine; no acknowledgment engine is provided.
 
 All incoming envelopes share one sequence stream, including ignored ACK/heartbeat
 controls. First sequence is arbitrary; duplicates, stale and ambiguous half-range
-values are ignored, forward gaps and UInt wrap are accepted. Invalid decoded messages
-fail the session rather than advancing a successful event. Outgoing audio/interrupt
+values are ignored, forward gaps and UInt wrap are accepted. The transport checks the
+envelope length and CRC, and the client enforces its size cap, before filtering by
+sequence. Only fresh payloads reach the session codec. A malformed fresh payload
+fails the session. Outgoing audio/interrupt
 share a counter starting at 1 on each session; incoming validation never changes it.
 
 This codec has no authentication exchange, negotiated sample format, turn IDs,
