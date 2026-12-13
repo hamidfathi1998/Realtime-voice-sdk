@@ -4,6 +4,7 @@ import ir.hfathi.sdk.protocol.ErrorCode
 import ir.hfathi.sdk.protocol.ErrorFrame
 import ir.hfathi.sdk.protocol.FrameType
 import ir.hfathi.sdk.protocol.ProtocolFrame
+import ir.hfathi.sdk.security.AccessToken
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -69,7 +70,7 @@ class OkHttpFrameIoIntegrationTest {
 
     @AfterEach
     fun tearDown() {
-        transport.disconnect()
+        transport.close()
         server.shutdown()
     }
 
@@ -80,6 +81,19 @@ class OkHttpFrameIoIntegrationTest {
         )).isSuccess)
         assertEquals("connected", probe.next())
         return assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `local upgrade receives the injected synthetic bearer header`() {
+        val probe = Probe()
+        transport.addMessageListener(probe)
+        val config = WebSocketConfig(server.url("/authenticated").toString().replaceFirst("http://", "ws://"),
+            useSSL = false, accessToken = AccessToken("Synthetic.mockwebserver", 1000))
+        assertTrue(transport.connect(config).isSuccess)
+        assertEquals("connected", probe.next())
+        val request = assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("Bearer Synthetic.mockwebserver", request.getHeader("Authorization"))
+        assertEquals("/authenticated", request.path)
     }
 
     @Test
@@ -165,5 +179,29 @@ class OkHttpFrameIoIntegrationTest {
         assertTrue(later.frames.isEmpty())
         assertTrue(later.errors.isEmpty())
         assertIs<IllegalStateException>(transport.send(frame).exceptionOrNull())
+    }
+
+    @Test
+    fun `MockWebServer heartbeat echo remote close and bounded reconnect preserve listeners`() {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { sockets.add(webSocket) }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { webSocket.send(bytes) }
+        }))
+        val probe = Probe()
+        transport.addMessageListener(probe)
+        transport.connect(WebSocketConfig(server.url("/heartbeat").toString().replaceFirst("http://", "ws://"),
+            useSSL = false, maxReconnectAttempts = 1, initialBackoffMs = 1, maxBackoffMs = 1,
+            heartbeatIntervalMs = 500, heartbeatTimeoutMs = 500)).getOrThrow()
+        assertEquals("connected", probe.next())
+        val first = assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+        assertEquals("frame", probe.next())
+        assertEquals(FrameType.HEARTBEAT, assertNotNull(probe.frames.poll()).frameType)
+        assertTrue(first.close(1000, "controlled close"))
+        assertEquals("connected", probe.next())
+        assertNotNull(sockets.poll(5, TimeUnit.SECONDS))
+        assertEquals("frame", probe.next())
+        assertEquals(FrameType.HEARTBEAT, assertNotNull(probe.frames.poll()).frameType)
+        assertTrue(transport.isConnected())
+        assertTrue(probe.errors.isEmpty())
     }
 }

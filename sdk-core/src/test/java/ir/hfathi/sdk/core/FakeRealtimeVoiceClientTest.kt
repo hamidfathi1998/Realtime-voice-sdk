@@ -80,7 +80,7 @@ class FakeRealtimeVoiceClientTest {
     fun `sendAudio is rejected before the session starts`() = runTest {
         val client = FakeRealtimeVoiceClient()
         assertFailsWith<IllegalStateException> {
-            client.sendAudio(AudioFrame(byteArrayOf(1), 0L))
+            client.sendAudio(AudioFrame(byteArrayOf(1, 0), 0L))
         }
     }
 

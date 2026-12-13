@@ -1,7 +1,4 @@
 package ir.hfathi.sdk.audio
 
-data class AudioFrame(
-    val samples: ShortArray,
-    val sampleRate: Int = 16_000,
-    val timestampMs: Long = 0L
-)
+/** Kotlin import compatibility only; the single PCM value/JVM class lives in core. */
+typealias AudioFrame = ir.hfathi.sdk.core.models.AudioFrame

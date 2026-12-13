@@ -59,7 +59,8 @@ class OkHttpTransportIntegrationTest {
         useSSL = false,
         connectionTimeoutMs = 1_000,
         readTimeoutMs = 1_000,
-        writeTimeoutMs = 1_000
+        writeTimeoutMs = 1_000,
+        maxReconnectAttempts = 0
     )
 
     private fun enqueueUpgrade() {

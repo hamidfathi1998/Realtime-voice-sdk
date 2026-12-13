@@ -13,11 +13,11 @@ import kotlin.test.assertSame
 
 class VoiceModelsTest {
 
-    private val base = AudioFrame(byteArrayOf(1, 2, 3), timestampNs = 10L, sampleRate = 24000, channels = 1)
+    private val base = AudioFrame(byteArrayOf(1, 2, 3, 4), timestampNs = 10L, sampleRate = 24000, channels = 1)
 
     @Test
     fun `AudioFrame equality compares content not array reference`() {
-        val other = AudioFrame(byteArrayOf(1, 2, 3), 10L, 24000, 1)
+        val other = AudioFrame(byteArrayOf(1, 2, 3, 4), 10L, 24000, 1)
         assertEquals(base, other)
         assertEquals(base.hashCode(), other.hashCode())
         assertEquals(base, base)
@@ -25,7 +25,7 @@ class VoiceModelsTest {
 
     @Test
     fun `AudioFrame is not equal when any field differs`() {
-        assertNotEquals(base, base.copy(data = byteArrayOf(9)))
+        assertNotEquals(base, base.copy(data = byteArrayOf(9, 0)))
         assertNotEquals(base, base.copy(timestampNs = 11L))
         assertNotEquals(base, base.copy(sampleRate = 16000))
         assertNotEquals(base, base.copy(channels = 2))
@@ -35,7 +35,7 @@ class VoiceModelsTest {
 
     @Test
     fun `AudioFrame defaults to 24kHz mono`() {
-        val frame = AudioFrame(byteArrayOf())
+        val frame = AudioFrame(byteArrayOf(0, 0))
         assertEquals(24000, frame.sampleRate)
         assertEquals(1, frame.channels)
     }

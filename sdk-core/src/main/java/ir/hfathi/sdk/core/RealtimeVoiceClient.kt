@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Public host-facing contract of the Realtime Voice SDK.
- * Implementations arrive in later chapters (transport + audio + orchestration).
+ * The Android composition lives in sdk-client; core has no adapter dependencies.
  */
 interface RealtimeVoiceClient {
     /** Current session lifecycle state. Always has a value (starts at Idle). */
