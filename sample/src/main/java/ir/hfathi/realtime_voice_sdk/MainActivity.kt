@@ -3,13 +3,13 @@ package ir.hfathi.realtime_voice_sdk
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.addTextChangedListener
@@ -37,6 +37,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setAccessibilityHeading(binding.sampleTitle, true)
+        ViewCompat.setAccessibilityHeading(binding.eventsTitle, true)
+        ViewCompat.setAccessibilityHeading(binding.transcriptsTitle, true)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -46,7 +49,7 @@ class MainActivity : AppCompatActivity() {
         binding.endpoint.addTextChangedListener { model.controller.editEndpoint(it.toString()) }
         binding.allowMicrophone.setOnClickListener { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }
         binding.appSettings.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
         }
         binding.startSession.setOnClickListener { refreshPermission(); model.controller.start() }
         binding.stopSession.setOnClickListener { model.controller.stop() }

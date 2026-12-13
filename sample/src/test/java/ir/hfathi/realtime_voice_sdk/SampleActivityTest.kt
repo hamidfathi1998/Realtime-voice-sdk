@@ -3,6 +3,7 @@ package ir.hfathi.realtime_voice_sdk
 import android.Manifest
 import android.widget.Button
 import android.widget.TextView
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.junit.Assert.*
@@ -17,6 +18,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SampleActivityTest {
+    @Test
+    @Config(sdk = [26, 27, 28, 35])
+    fun `accessibility nodes mark the screen and section titles as headings`() {
+        val owner = Robolectric.buildActivity(MainActivity::class.java).setup()
+        fun isHeading(id: Int): Boolean {
+            val view = owner.get().findViewById<TextView>(id)
+            return AccessibilityNodeInfoCompat.wrap(view.createAccessibilityNodeInfo()).isHeading
+        }
+
+        assertTrue(isHeading(R.id.sample_title))
+        assertTrue(isHeading(R.id.events_title))
+        assertTrue(isHeading(R.id.transcripts_title))
+        assertFalse(isHeading(R.id.event_counters))
+        assertFalse(isHeading(R.id.transcripts))
+        owner.pause().stop().destroy()
+    }
+
     @Test fun `missing address or denied microphone cannot start or claim a connection`() {
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO)
         val owner = Robolectric.buildActivity(MainActivity::class.java).setup()
