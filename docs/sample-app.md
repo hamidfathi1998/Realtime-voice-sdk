@@ -56,7 +56,8 @@ or speaker format produces a startup error.
   A platform cleanup failure remains a failure; cleanup success is not fabricated.
 - The address is kept in memory only. View state/autofill do not persist the endpoint;
   process death resets it. Status and error text use polite accessibility live regions;
-  controls have visible labels, touch targets and an input label/error.
+  controls have visible labels, touch targets and an input label/error. The screen
+  title, SDK events and Transcripts are headings for screen reader navigation.
 
 For local WSS audio checks, use the [Kotlin reference server](local-server.md).
 
@@ -92,7 +93,7 @@ requires Stop/Start; it does not resume microphone/session state automatically.
 
 ```sh
 ./gradlew :sample:testDebugUnitTest :sample:samplePolicyCoverage \
-  :sample:compileDebugAndroidTestKotlin :sample:assembleDebug
+  :sample:compileDebugAndroidTestKotlin :sample:assembleDebug :sample:lintDebug
 ```
 
 Only with a device/emulator connected, execute the instrumentation smoke test:
@@ -117,3 +118,42 @@ instrumentation smoke test launches and recreates the screen without requesting
 permission, opening a microphone or connecting to a server. Compiling it alone does
 not establish that it ran. These checks do not establish real audio quality, backend
 compatibility or a complete end-to-end conversation.
+
+## Sample lint review
+
+The [original CI report](https://github.com/hamidfathi1998/Realtime-voice-sdk/actions/runs/49107720124)
+and both local runs of `:sample:lintDebug` had zero errors. The XML report is at
+`sample/build/reports/lint-results-debug.xml`. Lint checks repository metadata, so
+version notices can change even with the same dependency pins. For example, the
+local run classified `kotlinx-coroutines-test` under `GradleDependency` instead of
+`NewerVersionAvailable`.
+
+| Issue ID | CI at `fe0d2cd` | Local at `f0a319f` | After fixes |
+| --- | ---: | ---: | ---: |
+| `UnusedAttribute` | 3 | 3 | 0 |
+| `UseKtx` | 1 | 1 | 0 |
+| `OldTargetApi` | 1 | 1 | 1 |
+| `AndroidGradlePluginVersion` | 3 | 3 | 3 |
+| `GradleDependency` | 9 | 10 | 10 |
+| `NewerVersionAvailable` | 11 | 10 | 10 |
+| **Warnings** | **28** | **28** | **24** |
+
+Android added the `accessibilityHeading` XML attribute in API 28. AppCompat already
+backported it during inflation. The activity now calls `ViewCompat.setAccessibilityHeading`
+directly. `SampleActivityTest` checks the accessibility nodes of all three headings,
+the event counters and the transcript body on APIs 26, 27, 28 and 35. The app settings
+shortcut uses AndroidX `toUri()` for the same `package:` URI.
+
+The remaining notices concern the [tooling baseline](release-notes.md#tooling-baseline).
+
+- `OldTargetApi` — keep target 36 with compile SDK 36.1 until the next platform is
+  available in CI and microphone permission, backgrounding and audio routing have
+  been tested under its target-specific behavior.
+- `AndroidGradlePluginVersion` — review the wrapper and both Android plugins together.
+  The Java 21 daemon, Java 17 toolchains and coverage tasks that read AGP output
+  paths need to work with the chosen combination.
+- `GradleDependency` and `NewerVersionAvailable` — upgrade related libraries together.
+  Check AndroidX and Material on API 26, pair coroutine and test versions, and run
+  the [WSS checks](ci.md#commands) for OkHttp and MockWebServer changes. Recheck
+  coverage and both [minified consumer builds](local-release.md#publish-and-inspect)
+  when changing Kotlin, test tooling or published dependencies.
