@@ -53,10 +53,10 @@ and deployment limits.
 - `disconnect` allows a later explicit `connect` after listeners are registered again.
   `close` permanently disables connect and shuts down the scheduler. Captured cancelled
   callbacks and old sockets cannot affect a later attempt or session.
-- The existing session client treats transport `onError` as terminal and stops its
-  owned audio/transport. Transport recovery is implemented; the sample still uses
-  Stop/Start after session failure. It does not promise seamless microphone/session
-  resumption, queued audio replay or token refresh during an automatic transport retry.
+- When used directly, the transport honors the configured retry budget. The
+  [session client](session-lifecycle.md) sets `maxReconnectAttempts = 0` on its own
+  connection configuration. Both `onError` and `onDisconnected` end the session,
+  including a normal remote close. The sample uses Stop/Start to start fresh.
 
 ## Frame I/O and listener dispatch
 

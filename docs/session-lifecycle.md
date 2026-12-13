@@ -77,12 +77,19 @@ interrupt calls are distinct actions. Idle/pending-cleanup calls fail explicitly
 Send/playback/codec/queue failures clean up and set Failed, with one Disconnected
 event; no successful audio event is emitted for a rejected player write.
 
-The client routes connection loss and transport error callbacks into terminal session
-cleanup even after the handshake. Startup checks terminal failures after each
-acquisition, so an immediate open-then-close cannot report Listening or keep audio
-running. Authentication errors map to Authentication, malformed/checksum/codec/session
-errors to Protocol, and remaining transport failures to Network; untrusted callback
-reason/message/details are not copied into the public error message. Dependency
+Each `startSession()` uses a copy of `WebSocketConfig` with `maxReconnectAttempts = 0`.
+The client keeps the caller's TLS, timeout and heartbeat settings and uses the configured
+token unless a token provider supplies one. A negative retry count still fails startup.
+The session protocol has no way to resume sequence counters on a replacement socket.
+A normal remote close (code 1000) during capture or playback therefore stops both audio
+adapters, sets Failed with `VoiceError.Network` and emits one `Disconnected`. Use Stop
+then Start to open a new connection with fresh counters. The client never replays PCM.
+
+Startup checks for terminal failures after each acquisition, so an immediate
+open-then-close cannot report Listening or keep audio running. Authentication errors
+map to Authentication, malformed/checksum/codec/session errors to Protocol, and
+remaining transport failures to Network. The public error message omits untrusted
+callback reasons, messages and details. Dependency
 exceptions retain their original cause for programmatic diagnosis; callers should
 not log raw causes containing sensitive data.
 
@@ -98,9 +105,8 @@ The audio contracts expose synchronous operation failures, not asynchronous nati
 worker-error callbacks. The client handles exceptions/results from start/stop/write
 and queued PCM processing; it cannot observe a recorder/player worker failure that
 its adapter does not report. Native Android adapter `lastError` remains separately
-inspectable. Transport reconnect and heartbeat are owned by `OkHttpTransportManager`;
-the session client does not replay captured audio or resume a previous application
-session automatically.
+inspectable. The [standalone transport](transport-lifecycle.md) supports bounded
+reconnect when used directly.
 
 At final owner disposal, call `stopSession()` successfully before closing the concrete
 `OkHttpTransportManager` to shut its scheduler permanently. The core client interface

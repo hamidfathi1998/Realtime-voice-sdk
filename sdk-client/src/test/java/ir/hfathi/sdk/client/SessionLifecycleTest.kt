@@ -92,6 +92,16 @@ class SessionLifecycleTest {
         }
     }
 
+    @Test fun `disabling reconnect still rejects a negative retry budget before opening resources`() = runTest {
+        val f = fixture()
+        val client = DefaultRealtimeVoiceClient(f.transport, f.recorder, f.player,
+            f.config.copy(maxReconnectAttempts = -1), StandardTestDispatcher(testScheduler))
+        val error = failure<VoiceError.Network> { client.startSession() }
+        assertTrue(error.cause is IllegalArgumentException)
+        assertTrue(client.state.value is SessionState.Failed)
+        assertTrue(f.calls.trace.isEmpty())
+    }
+
     @Test fun `handshake auth error disconnect and timeout have truthful states`() = runTest {
         for (code in listOf(ErrorCode.AUTHENTICATION_FAILED, ErrorCode.TRANSPORT_ERROR)) {
             val f = fixture()
