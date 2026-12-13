@@ -8,4 +8,6 @@ interface AudioDeviceManager {
     fun getSelectedInputDevice(): AudioDevice.Microphone?
     fun getSelectedOutputDevice(): AudioDevice.Speaker?
     fun addDeviceListener(listener: AudioDeviceListener): Unit
+    /** Callback barrier; also safe from within a callback. Duplicate removal is harmless. */
+    fun removeDeviceListener(listener: AudioDeviceListener): Unit
 }

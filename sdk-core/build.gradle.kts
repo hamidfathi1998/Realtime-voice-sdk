@@ -2,7 +2,11 @@ plugins {
     `java-library`
     alias(libs.plugins.jetbrains.kotlin.jvm)
     alias(libs.plugins.kover)
+    alias(libs.plugins.dokka.javadoc)
 }
+
+description = "platform-independent PCM, state machine and session contracts"
+apply(from = rootProject.file("gradle/local-publishing.gradle.kts"))
 
 kotlin {
     jvmToolchain(17)

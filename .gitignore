@@ -1,5 +1,6 @@
 *.iml
 .gradle
+.kotlin/
 /local.properties
 .DS_Store
 /captures
@@ -13,3 +14,4 @@ local.properties
 !gradle/wrapper/gradle-wrapper.jar
 .idea/
 build/
+reference-server/.local/
