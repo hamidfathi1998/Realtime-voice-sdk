@@ -21,8 +21,11 @@ import ir.hfathi.rvsdk.server.policy.Message
 import ir.hfathi.rvsdk.server.policy.Mode
 import ir.hfathi.rvsdk.server.policy.Wire
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.ChannelResult
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
 import java.security.KeyStore
 import java.util.concurrent.atomic.AtomicInteger
@@ -74,8 +77,12 @@ fun Application.referenceModule(options: AudioOptions, reference: ByteArray, met
                         continue
                     }
                     val nanos = policy.delayNanos(now)
-                    val next = if (nanos == null) incoming.receiveCatching() else {
-                        withTimeoutOrNull((nanos + 999_999L) / 1_000_000L) { incoming.receiveCatching() }
+                    // Cancelling a receive at the playback deadline can discard a frame and
+                    // trigger Ktor's close-on-undelivered policy. Select exactly one operation.
+                    @OptIn(ExperimentalCoroutinesApi::class)
+                    val next = if (nanos == null) incoming.receiveCatching() else select<ChannelResult<Frame>?> {
+                        incoming.onReceiveCatching { it }
+                        onTimeout((nanos + 999_999L) / 1_000_000L) { null }
                     }
                     if (next == null) continue
                     val frame = next.getOrNull() ?: break

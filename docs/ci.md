@@ -48,8 +48,12 @@ available or provisionable. See [tooling baseline](release-notes.md#tooling-base
 
 sh reference-server/scripts/setup-local-tls.sh
 python3 sample/scripts/check-reference-events.py
+python3 sample/scripts/check-reference-events.py --soak-seconds 1
 python3 sdk-transport/scripts/check-reference-reconnect.py
 ```
+
+The short [duplex streaming check](streaming-soak.md) completes one ECHO and
+REFERENCE pair. The 30-minute measurement is opt-in.
 
 CI also runs the [Maven Local publication and isolated consumer](local-release.md)
 checks, including a minified release build with Gradle module metadata and with

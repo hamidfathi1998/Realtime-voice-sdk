@@ -91,6 +91,8 @@ jobs:
       - name: Run real-engine WSS smoke checks
         run: |
           python3 sample/scripts/check-reference-events.py
+          # One ECHO and REFERENCE pair exercises input during paced playback.
+          python3 sample/scripts/check-reference-events.py --soak-seconds 1
           python3 sdk-transport/scripts/check-reference-reconnect.py
 
       - name: Upload test, coverage and local release reports

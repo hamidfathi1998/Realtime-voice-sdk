@@ -67,7 +67,7 @@ object ReferenceServerCheck {
         }
     }
 
-    private class MemoryRecorder : AudioRecorder {
+    internal class MemoryRecorder : AudioRecorder {
         private var recording = false
         override fun start() = Result.success(Unit).also { recording = true }
         override fun stop() = Result.success(Unit).also { recording = false }
@@ -78,7 +78,7 @@ object ReferenceServerCheck {
         override fun getMetrics() = RecordingMetrics(0, 0, 0f, 0f, 0)
     }
 
-    private class MemoryPlayer : AudioPlayer {
+    internal class MemoryPlayer(private val onWrite: () -> Unit = {}) : AudioPlayer {
         private val pcm = ByteArrayOutputStream()
         private var playing = false
         override fun start() = Result.success(Unit).also { synchronized(pcm) { pcm.reset() }; playing = true }
@@ -86,12 +86,20 @@ object ReferenceServerCheck {
         override fun pause() = stop()
         override fun resume() = start()
         override fun isPlaying() = playing
-        override fun write(frame: AudioFrame) = Result.success(Unit).also { synchronized(pcm) { pcm.write(frame.data) } }
+        override fun write(frame: AudioFrame) = runCatching {
+            synchronized(pcm) {
+                val data = frame.data
+                check(pcm.size() + data.size <= 160_000) { "Exceeded one bounded reference segment" }
+                pcm.write(data)
+            }
+            onWrite()
+        }
         override fun getMetrics() = PlaybackMetrics(0, null, null, 0.0, 0)
         override fun setVolume(volume: Float) = Result.success(Unit)
         override fun getVolume() = 1f
         override fun setMuted(muted: Boolean) = Result.success(Unit)
         override fun isMuted() = false
         fun bytes(): ByteArray = synchronized(pcm) { pcm.toByteArray() }
+        fun size(): Int = synchronized(pcm) { pcm.size() }
     }
 }
