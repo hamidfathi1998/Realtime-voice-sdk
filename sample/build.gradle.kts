@@ -120,3 +120,17 @@ tasks.register<JavaExec>("verifyReferenceServer") {
         })
     }
 }
+
+// Opt in via sample/scripts/check-reference-events.py --soak-seconds 1800.
+tasks.register("prepareReferenceSoak") {
+    dependsOn("compileDebugUnitTestSources")
+    val unitTests = tasks.named<Test>("testDebugUnitTest")
+    val runtime = files(unitTests.map { it.testClassesDirs }, unitTests.map { it.classpath })
+    inputs.files(runtime)
+    val classpathFile = layout.buildDirectory.file("soak/classpath.txt")
+    doLast {
+        val target = classpathFile.get().asFile
+        target.parentFile.mkdirs()
+        target.writeText(runtime.asPath)
+    }
+}
