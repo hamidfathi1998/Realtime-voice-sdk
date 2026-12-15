@@ -128,3 +128,35 @@ requires nonempty 100% lines and branches for every executable class under
 `ir/hfathi/sdk/client`, including nested coroutine classes, with no client exclusions.
 Reports: `sdk-client/build/reports/session-coverage/`. Existing module checks remain
 required; device execution is separate from compiling instrumentation sources.
+
+## Core state transitions
+
+The [state machine](../sdk-core/src/main/java/ir/hfathi/sdk/core/statemachine/SessionStateMachine.kt)
+accepts these transitions. Repeating the current state has no effect. `fail()` and
+`reset()` can move directly to Failed and Idle. The client additionally requires
+successful release of all owned resources before another Start.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Connecting
+    Connecting --> Connected
+    Connecting --> Disconnecting
+    Connecting --> Failed
+    Connected --> Listening
+    Connected --> Speaking
+    Connected --> Disconnecting
+    Connected --> Failed
+    Listening --> Speaking
+    Listening --> Connected
+    Listening --> Disconnecting
+    Listening --> Failed
+    Speaking --> Listening
+    Speaking --> Connected
+    Speaking --> Disconnecting
+    Speaking --> Failed
+    Disconnecting --> Idle
+    Disconnecting --> Failed
+    Failed --> Idle
+    Failed --> Connecting
+```

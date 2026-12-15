@@ -1,25 +1,33 @@
-# Alpha release notes and review checklist
+# Realtime Voice SDK release notes
 
 ## 0.1.0-alpha — local artifacts
 
-This version is available through Maven Local. No public Maven release, signed artifact
-release or release tag is configured. The package root is `ir.hfathi.sdk`; Maven
-coordinates are `ir.hfathi:<module>:0.1.0-alpha`. API and binary compatibility may change.
+Build [the five libraries locally](local-release.md) and depend on
+`ir.hfathi:sdk-client:0.1.0-alpha` from an Android API 26+ app. The Kotlin package
+root is `ir.hfathi.sdk`. The alpha has no public Maven publication, signed release
+or release tag. API and binary compatibility may change between builds.
 
-The accepted implementation through task 30 is on `main` at merge commit
-[`5f82af8`](https://github.com/hamidfathi1998/Realtime-voice-sdk/commit/5f82af87e26fd563fc20b1374e5921ebd5ad7a5d).
-[PR #14](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/14) merged local
-publication/consumer verification with a successful
-[CI run](https://github.com/hamidfathi1998/Realtime-voice-sdk/actions/runs/49023642626).
-This documentation task updates usage/specification and acceptance guidance without
-changing executable SDK, sample or server behavior.
+The [SDK guide](sdk-usage.md) covers microphone permission, native audio, token
+providers and event collection. The [sample app](sample-app.md) and [Kotlin server](local-server.md)
+exercise the same 16 kHz mono PCM16 format over WSS.
 
-The alpha includes native PCM capture/playback, device preferences, metrics, optional
-native audio effects, bounded linear resampling, client resource ownership and duplex
-session routing, token-provider injection, TLS WebSocket framing/heartbeat/reconnect,
-a permission-aware sample and a local Kotlin fixture/echo server. Five locally published
-modules include binaries, sources, Dokka API docs and transitive dependency metadata.
-An independent Android consumer checks artifact resolution and R8 compatibility.
+## Changes in this alpha
+
+- [Session recovery](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/18) now
+  uses one socket per Start. A remote close, including code 1000, ends capture and
+  playback. Call Stop to finish cleanup, then Start for fresh frame counters.
+  [Standalone transport](transport-lifecycle.md) still supports bounded retries.
+- [Sequence validation](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/19)
+  filters stale and duplicate frames before session decoding. Invalid fresh payloads
+  still fail the session.
+- [Interrupt handling](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/20)
+  checks for disconnects during playback reset and sending. A failed release stays
+  with the client so the host can retry Stop.
+- [The reference server](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/22)
+  handles incoming PCM at playback deadlines without cancelling the pending receive.
+- [Sample accessibility](https://github.com/hamidfathi1998/Realtime-voice-sdk/pull/23)
+  uses explicit heading semantics. Robolectric checks titles and body text on
+  APIs 26, 27, 28 and 35.
 
 ## Tooling baseline
 
@@ -33,53 +41,78 @@ An independent Android consumer checks artifact resolution and R8 compatibility.
 | SDK runtime dependencies | Coroutines 1.9.0, OkHttp 4.12.0 |
 | Server build/runtime | Kotlin 2.3.21, Ktor/Netty 3.6.2; resolved coroutines 1.11.0 from Ktor |
 | Reports/docs | Kover 0.9.1; JaCoCo 0.8.13 in Android/security, 0.8.14 in server; Dokka 2.3.1 |
-| Android host tests | Robolectric 4.14 with SDK-35 shadows where configured; no physical device result |
+| Android host tests | Robolectric 4.14 with API 35 shadows and additional heading checks on APIs 26–28 |
 
-These are a reproducible baseline, not a compatibility matrix for every JDK, AGP,
-Android device or native format. Gradle's bundled Kotlin version is not the SDK's
-Kotlin plugin version. Wrapper/toolchain provisioning and dependency resolution need
-access to their configured repositories, or a populated local cache.
+Gradle bundles its own Kotlin version. Use the [version catalog](../gradle/libs.versions.toml)
+for Android plugin and library versions. A clean build needs access to the configured
+repositories for wrapper, toolchain and dependency downloads.
 
 ## Verification evidence
 
-The task-31 local regression against the task-30 code used `--rerun-tasks` and passed:
+The [main CI run](https://github.com/hamidfathi1998/Realtime-voice-sdk/actions/runs/49181555850)
+for [commit `35220a5`](https://github.com/hamidfathi1998/Realtime-voice-sdk/commit/35220a5efe28c42479c15fdcf655d1533f6b41a3)
+produced these results. Download `rvsdk-ci-reports` from that run for the test XML,
+coverage counters, lint report and consumer build reports.
 
 | JVM suite | Tests | Failures/errors/skips |
 | --- | --- | --- |
 | `sdk-core` | 38 | 0 |
 | `sdk-security` | 12 | 0 |
 | `sdk-audio` | 123 | 0 |
-| `sdk-client` | 47 | 0 |
+| `sdk-client` | 53 | 0 |
 | `sdk-transport` | 167 | 0 |
-| `sample` | 21 | 0 |
+| `sample` | 25 | 0 |
 | `reference-server` | 19 | 0 |
-| Total | 427 | 0 |
+| **Total** | **437** | **0** |
 
-All named line/branch policy scopes passed their 100% gates. The exact scope/exclusion
-definitions and report locations are in [CI and measured coverage](ci.md); this does
-not mean every framework/third-party or SDK class has a 100% measurement. Android
-debug builds, sample lint (0 errors, 28 warnings), instrumentation-source compilation
-and the independent server `check installDist` also passed.
+- All 15 [measured production scopes](ci.md#coverage-scopes) reached 100% line and
+  branch coverage. The scope definitions list the excluded framework and adapter code.
+- [Sample lint](sample-app.md#sample-lint-review) reported **0 errors and 24 warnings**.
+  CI counted one target SDK notice, three Android Gradle plugin notices and 20
+  dependency version notices.
+- Android debug builds, instrumentation compilation and the server distribution passed.
+  The [independent R8 consumer](local-release.md#publish-and-inspect) verified all
+  five artifacts using Gradle metadata and again using POM-only resolution.
+- [Local WSS checks](ci.md#commands) passed for ECHO, REFERENCE, heartbeat and
+  standalone reconnect. The [client stress test](../sdk-client/src/test/java/ir/hfathi/sdk/client/SessionStressTest.kt)
+  exercised 100 Start/Stop cycles and 20 interrupts with fake adapters.
+- In the separate [30-minute streaming run](streaming-soak.md), 476 sessions
+  returned 35,799,008 verified PCM bytes. Both servers finished with zero active
+  sessions and zero errors. Audio stayed in memory throughout the run.
 
-Documentation checks validated local file links/heading anchors, code-fence balance
-and formatting. The complete `VoiceSession` example in [SDK usage](sdk-usage.md) was
-compiled in the independent consumer against Maven artifacts, with generated class
-files verified. ECHO/REFERENCE PCM/events and real WSS heartbeat/reconnect scripts
-were also rerun successfully during this documentation task.
+### Kotlin examples
 
-Task-30 acceptance additionally passed publication/inspection of all five artifacts,
-R8 consumer builds with Gradle metadata and POM-only resolution, documented server
-startup/verified-TLS health, ECHO/REFERENCE PCM/events and real WSS heartbeat/reconnect
-checks. [Local release verification](local-release.md) and [CI commands](ci.md#commands)
-give the reproduction commands; generated reports remain under the builds' `reports/`
-directories and CI uploads them as `rvsdk-ci-reports`.
+A separate Android debug build compiled `EchoSession` from the [README](../README.md),
+`VoiceSession` from the [SDK guide](sdk-usage.md#compose-compatible-adapters) and
+both [audio examples](audio-reference.md) against the five local Maven artifacts.
+The PCM example also ran on JDK 17 and verified that decoding returned the original
+frame. The Android examples still need a microphone and speaker check on a phone.
 
-Physical-device instrumentation execution, native microphone/speaker quality,
-Bluetooth/USB route behavior, a sustained acoustic run, measured end-to-end latency
-and a recorded demo remain pending. No Android device was connected for these local
-acceptance runs. MockWebServer, Robolectric, in-memory PCM and TLS engine checks do
-not establish those results. Use the [manual device/evidence procedure](local-server.md#physical-device-and-recording-procedure)
-and record actual model/API, commit, route, connection and observations.
+## Android device checks
+
+The debug build at `35220a5` passed six instrumentation tests on the Genymotion
+Phone emulator running Android 15 (API 35). These tests ran separately from CI.
+
+| Suite | Passed | What it exercised |
+| --- | ---: | --- |
+| [Sample](../sample/src/androidTest/java/ir/hfathi/realtime_voice_sdk/SampleScreenSmokeTest.kt) | 2 | Package context and disconnected UI across recreation with missing or invalid configuration |
+| [Audio](../sdk-audio/src/androidTest/java/ir/hfathi/sdk/audio/DeviceDiscoverySmokeTest.kt) | 3 | Package context, unique input/output IDs and registering and removing a device listener |
+| [Transport](../sdk-transport/src/androidTest/java/ir/hfathi/sdk/transport/ExampleInstrumentedTest.kt) | 1 | Package context |
+
+The Gradle host logged a Netty `DefaultPromise$1` class loading error during gRPC
+shutdown. The audio and transport XML reports had zero failures, errors or skips.
+Running the same four tests directly with `AndroidJUnitRunner` passed without the
+host error. To run the suites on a connected test device, use the following command.
+
+```sh
+./gradlew :sample:connectedDebugAndroidTest :sdk-audio:connectedDebugAndroidTest \
+  :sdk-transport:connectedDebugAndroidTest
+```
+
+**Physical audio and demo pending.** The emulator checks did not open a microphone
+or play audio. Physical capture, speaker quality, Bluetooth and USB routes, recovery
+on a phone and acoustic latency still need a [device run](local-server.md#physical-device-and-recording-procedure).
+No recorded demo is available.
 
 ## Known limitations and roadmap
 
@@ -98,26 +131,15 @@ and record actual model/API, commit, route, connection and observations.
 
 `AcknowledgmentTracker`, `LatencyOptimizer` and standalone control-message models are
 contracts/models rather than complete engines. API aliases do not provide old JVM
-classes: see [PCM migration](../README.md#shared-pcm-frame) and
+classes. See [PCM migration](audio-reference.md#shared-pcm-frame) and
 [ADR 0001](adr/0001-sdk-package-and-module-boundaries.md).
 
-## Review and merge plan
+## Reproduce a local release
 
-1. Review this documentation change against `main`: actual packages, client/token
-   signatures, PCM defaults, TLS resources, daemon/toolchain pins and server options
-   must match the linked source. Verify local links/anchors and compile the complete
-   composition example against the locally published artifacts.
-2. Require the full [CI gate](ci.md), scoped coverage and builds. Verify
-   [local publication/consumer checks](local-release.md) and headless WSS separately
-   from the pending manual device procedure; do not turn an unrun check into a pass.
-3. Merge the documentation PR into `main` only after review and CI acceptance. This
-   task prepares that PR; branch integration/final handoff tasks 32–33 remain separate.
-   The current workflow starts each next task only after the preceding PR has merged.
-4. Before later integration or handoff, inspect the original `RVSDK` worktree's status
-   and existing history. It contains independent tracked/untracked user changes at
-   this review point. Preserve them; this documentation task does not switch, stash,
-   reset or merge that worktree. Reconcile older integration-card branch names with
-   the current `main`/PR workflow before executing a merge plan there.
-5. A public release or demo upload requires its own accepted result: actual device
-   evidence, accurate release claims and reviewed artifacts. Local Maven publication
-   and preparation of an MP4 do not publish either one.
+1. Check out the revision you intend to test. Use the [CI commands](ci.md#commands)
+   to build the Android modules and server and verify both WSS modes.
+2. [Publish into an isolated Maven directory](local-release.md#publish-and-inspect)
+   and run both consumer builds. Inspect `verification/consumer/build/reports/local-release/`
+   for resolved versions, artifact checks and the minified APK result.
+3. Run the [Android sample](sample-app.md) on the intended device. Record the build,
+   route, connection, duration and observed behavior using the [device procedure](local-server.md#physical-device-and-recording-procedure).

@@ -1,8 +1,7 @@
 # Implemented SDK specification
 
-This describes the checked-in alpha implementation, including the local release from
-task 30. Historical chapter designs and patch instructions are not proof of a runtime
-feature. Public API names below use `ir.hfathi.sdk`; see [usage](sdk-usage.md) for
+This specification covers the Android libraries, sample and local reference server.
+Public API names use `ir.hfathi.sdk`. See [usage](sdk-usage.md) for
 consumer setup and [release notes](release-notes.md) for remaining work.
 
 ## Components and ownership
@@ -45,7 +44,7 @@ promise device support. Audio focus/permission/foreground policy belong to the h
 Device selection is an accepted stream preference, not confirmed hardware routing.
 Effects are opt-in native AEC/NS/AGC, and may be unavailable. `PcmResampler` is a separate
 bounded linear converter with no anti-alias filter or automatic session insertion.
-[Audio contracts](../README.md#recording-configuration-and-platform-boundary) describe
+[Audio contracts](audio-reference.md#recording-configuration-and-platform-boundary) describe
 worker shutdown, limits and the meaning of each metric.
 
 ## Binary envelope and controls
@@ -92,9 +91,9 @@ are checked by both SDK and server tests.
 - Standalone transport defaults to a 30-second heartbeat interval, 10-second liveness
   timeout and five reconnect attempts with 1–32 second exponential backoff and 20% jitter.
   Explicit disconnect cancels work/clears listeners; final close shuts its scheduler.
-- `DefaultRealtimeVoiceClient` treats transport errors/disconnection as terminal and
-  stops its owned audio/transport. Transport recovery does not resume that application
-  session. Use Stop then Start, as the sample does; no captured audio is replayed.
+- `DefaultRealtimeVoiceClient` sets `maxReconnectAttempts` to zero for each Start.
+  Even a normal remote close ends the session and triggers audio and socket cleanup.
+  Use Stop then Start for a new socket with fresh counters. No PCM is replayed.
 - Interrupt resets local playback and asks the peer to stop its producer. There are
   no turn IDs, so late bytes may still arrive. End-of-audio is a producer boundary,
   not proof that hardware playback drained.

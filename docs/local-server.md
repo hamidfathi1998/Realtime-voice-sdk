@@ -29,7 +29,9 @@ cd reference-server
 RVSDK_MODE=ECHO build/install/rvsdk-reference-server/bin/rvsdk-reference-server
 ```
 
-In a second terminal at the Git root:
+### Connect the device
+
+Open a second terminal at the Git root and check server health before forwarding the port.
 
 ```sh
 curl --cacert reference-server/.local/ca.pem https://localhost:8443/health
@@ -180,6 +182,5 @@ the device. Generated `.local/` keys are ignored by Git; retain them for later l
 runs or remove that specific directory manually after stopping the server. Do not
 commit keys, personal recordings, credentials or local keystores.
 
-No physical Android device was connected for the task-30 acceptance run; instrumentation
-was compiled only. See [release evidence](release-notes.md#verification-evidence) for the
-headless baseline and keep device/audio results pending until this procedure is run.
+See [Android device checks](release-notes.md#android-device-checks) for the emulator
+results and the remaining physical microphone and playback checks.

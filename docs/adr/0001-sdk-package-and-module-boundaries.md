@@ -76,8 +76,8 @@ connection seams in `OkHttpConnectionFactory.kt` are not host-facing API.
 
 ## Implemented versus planned at task 8
 
-The [README status](../../README.md#implemented-versus-planned) is the current
-capability summary; [transport notes](../transport-lifecycle.md) define tasks 6–7.
+The [release notes](../release-notes.md) summarize current capabilities.
+The [transport notes](../transport-lifecycle.md) describe the work in tasks 6–7.
 The core state machine, strict binary/CRC framing, standalone sequence manager and
 concrete WebSocket lifecycle/frame I/O exist. Sending queues bytes; it does not run a
 voice session, encode control payloads or validate sequence order automatically.
@@ -99,7 +99,7 @@ models or old JVM compatibility classes. Core stays Kotlin/JVM-only; no dependen
 from core to either adapter, or between adapters, is added. The adapters expose core
 with `api` because their public PCM signatures need it.
 
-The [shared PCM contract](../../README.md#shared-pcm-frame) defines signed PCM16
+The [shared PCM contract](../audio-reference.md#shared-pcm-frame) defines signed PCM16
 little-endian, positive representable sample rate, mono/stereo interleaving, monotonic
 nanoseconds, defensive buffer ownership, nonempty/aligned payloads capped at 65,536
 bytes, and content-based equality/hash. It retains the core 24 kHz mono defaults;
@@ -115,7 +115,7 @@ conversion. Peer negotiation and actual session routing remain later work.
 Compatibility is intentionally limited: valid core constructor/copy/destructuring
 source calls remain usable, but invalid PCM, mutable-array identity, data-class
 reflection, old audio/protocol constructors/properties and their JVM class names
-are not preserved. Prefer canonical imports and the README migration instructions.
+are not preserved. Prefer canonical imports and the [PCM migration instructions](../audio-reference.md#shared-pcm-frame).
 There is no claim of binary compatibility or an automatic conversion of legacy
 timestamps with unknown units/clock origins. No mass package rename, audio engine,
 resampling, recorder/player or session implementation is part of task 9.
