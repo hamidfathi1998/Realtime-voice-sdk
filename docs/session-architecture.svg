@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" width="832" height="480" role="img" aria-labelledby="title description">
+  <title id="title">Android voice session architecture</title>
+  <desc id="description">The app calls sdk-client, which uses core and security contracts. It routes audio between sdk-audio and sdk-transport. The transport exchanges audio with the voice server over WSS.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#9baec9"/>
+    </marker>
+    <marker id="duplex" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#66e4cd"/>
+    </marker>
+  </defs>
+  <rect width="520" height="300" rx="12" fill="#0b1220"/>
+  <g fill="none" stroke-width="2.2" stroke-linejoin="round">
+    <g stroke="#9baec9" marker-end="url(#arrow)">
+      <path d="M260 58V86"/>
+      <path d="M187 110H154"/>
+      <path d="M333 110H366"/>
+    </g>
+    <g stroke="#66e4cd" marker-start="url(#duplex)" marker-end="url(#duplex)">
+      <path d="M211 136V143Q211 153 201 153H140Q130 153 130 163V170"/>
+      <path d="M309 136V143Q309 153 319 153H380Q390 153 390 163V170"/>
+      <path d="M390 220V251Q390 263 378 263H338"/>
+    </g>
+  </g>
+  <g stroke-width="1.5" fill="#17263e" stroke="#516785">
+    <rect x="176" y="14" width="168" height="44" rx="10"/>
+    <rect x="14" y="88" width="136" height="44" rx="10"/>
+    <rect x="370" y="88" width="136" height="44" rx="10"/>
+    <rect x="187" y="88" width="146" height="44" rx="10" fill="#66e4cd" stroke="#66e4cd"/>
+    <rect x="45" y="173" width="170" height="44" rx="10" fill="#103335" stroke="#47c8b0"/>
+    <rect x="305" y="173" width="170" height="44" rx="10" fill="#103335" stroke="#47c8b0"/>
+    <rect x="184" y="241" width="152" height="44" rx="10" fill="#292044" stroke="#aa90ef"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="19" text-anchor="middle" fill="#f1f5fd">
+    <text x="260" y="42">Android app</text>
+    <text x="82" y="116">sdk-core</text>
+    <text x="438" y="116">sdk-security</text>
+    <text x="260" y="116" font-weight="bold" fill="#0b1220">sdk-client</text>
+    <text x="130" y="201">sdk-audio</text>
+    <text x="390" y="201">sdk-transport</text>
+    <text x="260" y="269">Voice server</text>
+    <text x="426" y="249" font-size="17" fill="#83efdb">WSS</text>
+  </g>
+</svg>

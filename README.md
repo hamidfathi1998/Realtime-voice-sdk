@@ -119,19 +119,11 @@ if cleanup fails. For repeated sessions, see
 
 ## 🧩 Architecture
 
-```mermaid
-flowchart TD
-    App[Android app] --> Client[sdk-client]
-    Client --> Core[sdk-core]
-    Client <--> Audio[sdk-audio]
-    Client <--> Transport[sdk-transport]
-    Transport --> Security[sdk-security]
-    Transport <-->|WSS| Peer[Voice server]
-```
+![The Android app uses sdk-client to coordinate sdk-audio and sdk-transport. The transport exchanges audio with the voice server over WSS.](docs/session-architecture.svg)
 
 The [client](docs/session-lifecycle.md) coordinates native audio and network I/O.
 Core defines PCM frames, state and events. The host supplies [credentials](docs/security-contracts.md)
-for peers that need them. See the [module dependencies](docs/specification.md#components-and-ownership).
+for peers that need them. See the [interactive dependency graph](docs/specification.md#components-and-ownership).
 
 ## 🧪 Verification
 
