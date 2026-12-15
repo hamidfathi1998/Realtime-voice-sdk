@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="title description">
+  <title id="title">Two-way voice over a secure WebSocket</title>
+  <desc id="description">The upper mint waveform carries microphone audio from an Android phone to a server. The lower violet waveform carries playback audio back to the phone.</desc>
+  <defs>
+    <radialGradient id="mint">
+      <stop stop-color="#1fbbaf" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#1fbbaf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet">
+      <stop stop-color="#8363ee" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#8363ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".5" y2="1">
+      <stop stop-color="#a2fcf1"/><stop offset=".45" stop-color="#48849a"/>
+      <stop offset=".8" stop-color="#374469"/><stop offset="1" stop-color="#ab96f3"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".4" y2="1">
+      <stop stop-color="#244558"/><stop offset=".55" stop-color="#101f36"/><stop offset="1" stop-color="#201c3b"/>
+    </linearGradient>
+    <linearGradient id="rack" x2="1" y2=".1">
+      <stop stop-color="#243b55"/><stop offset=".57" stop-color="#182741"/>
+      <stop offset=".63" stop-color="#363861"/><stop offset=".68" stop-color="#11192e"/><stop offset="1" stop-color="#151e36"/>
+    </linearGradient>
+    <linearGradient id="lid" x2="1" y2=".6">
+      <stop stop-color="#305869"/><stop offset=".55" stop-color="#213652"/><stop offset="1" stop-color="#403972"/>
+    </linearGradient>
+    <linearGradient id="up">
+      <stop stop-color="#27bba9"/><stop offset=".45" stop-color="#98fff1"/><stop offset="1" stop-color="#45e6c0"/>
+    </linearGradient>
+    <linearGradient id="down">
+      <stop stop-color="#a78bfa"/><stop offset=".6" stop-color="#d6c6ff"/><stop offset="1" stop-color="#885ced"/>
+    </linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="13" r="1" fill="#99b8e8" opacity=".15"/>
+    </pattern>
+    <filter id="glow" x="-25%" y="-100%" width="150%" height="300%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <g id="layer" stroke-linejoin="round">
+      <path d="M0 0H224V38Q224 44 216 48L154 78Q146 82 135 79L10 46Q0 43 0 35Z" fill="url(#rack)" stroke="#59668c" stroke-width="2"/>
+      <path d="M3 35Q4 40 12 42L136 75Q147 78 154 74L216 44Q221 42 221 39" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M9-7L68-35Q77-39 87-36L215-3Q232 2 216 10L156 39Q147 43 135 40L9 7Q-8 2 9-7Z" fill="url(#lid)" stroke="url(#edge)" stroke-width="2.5"/>
+      <g transform="translate(18 25) skewY(15)">
+        <circle r="4" fill="currentColor"/><circle cx="14" r="4" fill="#82a7c5"/>
+        <path d="M39 0H103" stroke="#090f20" stroke-linecap="round" stroke-width="7"/>
+        <path d="M39 0H75" stroke="currentColor" stroke-linecap="round" stroke-width="3"/>
+      </g>
+      <path d="M164 49V60M174 44V55M184 39V50M194 34V45M204 29V40" stroke="#556386" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <path id="wave" d="M0 0h28m12-4v8m12-14v20m12-26v32m12-26v20m12-16v12m12-23v34m12-47v60m12-74v88m12-80v72m12-56v40m12-29v18m12-24v30m12-40v50m12-41v32m12-23v14m12-11v8m12-16v24m12-36v48m12-58v68m12-58v48m12-39v30m12-22v14m12-11v8m12-14v20m12-37v54m12-69v84m12-98v112m12-92v72m12-55v38m12-31v24m12-31v38m12-46v54m12-43v32m12-22v12m12-9v6m12-12v18m12-25v32m12-27v22m12-16v10m12-5h29" fill="none" stroke-width="6" stroke-linecap="round"/>
+  </defs>
+
+  <rect width="1200" height="400" rx="24" fill="#0b1220"/>
+  <rect width="1200" height="400" rx="24" fill="url(#dots)"/>
+  <ellipse cx="269" cy="178" rx="266" ry="176" fill="url(#mint)"/>
+  <ellipse cx="908" cy="229" rx="285" ry="166" fill="url(#violet)"/>
+  <g fill="none" stroke="#6ca8c9" stroke-opacity=".12">
+    <circle cx="234" cy="200" r="163"/><circle cx="234" cy="200" r="188"/>
+    <circle cx="957" cy="200" r="163"/><circle cx="957" cy="200" r="188"/>
+  </g>
+
+  <!-- Phone, tilted toward the audio paths. -->
+  <g transform="translate(153 76) skewY(-11)">
+    <rect x="-10" y="-3" width="159" height="284" rx="28" fill="url(#edge)"/>
+    <rect width="157" height="282" rx="27" fill="#090f1c" stroke="url(#edge)" stroke-width="3"/>
+    <rect x="9" y="10" width="139" height="262" rx="19" fill="url(#glass)" stroke="#39566c"/>
+    <path d="M10 29Q10 11 28 11H130Q147 11 147 29V44L10 157Z" fill="#aceafa" opacity=".06"/>
+    <circle cx="78" cy="24" r="5" fill="#091323"/>
+    <circle cx="78" cy="121" r="53" fill="url(#mint)" stroke="#42e8cb" stroke-opacity=".24"/>
+    <g fill="none" stroke="#73f4db" stroke-width="6" stroke-linecap="round">
+      <rect x="66" y="88" width="24" height="45" rx="12"/>
+      <path d="M54 120a24 24 0 0 0 48 0M78 144v12m-12 0h24"/>
+    </g>
+    <path d="M48 219v6m10-11v16m10-24v32m10-39v46m10-39v32m10-24v16m10-11v6" stroke="#bb9fff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M56 261h44" stroke="#9baac3" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Each waveform has one arrow, so direction also reads without color. -->
+  <g transform="translate(320 116)" stroke="url(#up)">
+    <use xlink:href="#wave" opacity=".58" filter="url(#glow)"/>
+    <use xlink:href="#wave"/>
+    <path d="M522-12L539 0L522 12" fill="none" stroke="#45e6c0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(859 284) scale(-1 1)" stroke="url(#down)">
+    <use xlink:href="#wave" opacity=".6" filter="url(#glow)"/>
+    <use xlink:href="#wave"/>
+    <path d="M522-12L539 0L522 12" fill="none" stroke="#bea1ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(590 200)">
+    <path d="M-114 0h66m96 0h66" stroke="#486781" stroke-width="2" stroke-dasharray="3 6"/>
+    <circle r="33" fill="#14253b" stroke="#57738d" stroke-width="2"/>
+    <path d="M-10-2v-7a10 10 0 0 1 20 0v7" stroke="#daedff" stroke-width="4" fill="none"/>
+    <rect x="-15" y="-4" width="30" height="22" rx="5" fill="#daedff"/>
+    <path d="M0 4v6" stroke="#14253b" stroke-linecap="round" stroke-width="4"/>
+  </g>
+
+  <!-- Three layers of the reference server. -->
+  <g transform="translate(871 126)">
+    <use xlink:href="#layer" y="106" color="#b79aff"/>
+    <use xlink:href="#layer" y="53" color="#8db1ff"/>
+    <use xlink:href="#layer" color="#62e8d2"/>
+    <path d="M89-7l45 12m-58-6l45 12m-58-6l45 12" fill="none" stroke="#8ca9c7" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

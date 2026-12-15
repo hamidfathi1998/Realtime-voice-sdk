@@ -167,5 +167,5 @@ peer to the same format; the session does not negotiate or resample.
 
 Timestamps are monotonic nanoseconds in the producing clock domain. They are not
 Unix time and cannot be subtracted across the phone and server to measure latency.
-The [shared PCM contract](../README.md#shared-pcm-frame) describes copying, conversion
+The [shared PCM contract](audio-reference.md#shared-pcm-frame) describes copying, conversion
 and migration from the former audio/protocol model classes.
